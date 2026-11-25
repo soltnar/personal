@@ -1,4 +1,5 @@
 const payrollMonth = document.getElementById('payrollMonth');
+const payrollAmountMode = document.getElementById('payrollAmountMode');
 const payrollYear = document.getElementById('payrollYear');
 const payrollResults = document.getElementById('payrollResults');
 const payrollStatus = document.getElementById('payrollStatus');
@@ -26,6 +27,7 @@ function clearPayroll() {
   payrollUpload.hidden = true;
   payrollUpload.open = false;
   payrollSearch.value = '';
+  payrollAmountMode.value = 'accrual';
   payrollCategory = 'all';
   payrollNav.hidden = true;
   document.getElementById('payrollFile').value = '';
@@ -297,6 +299,10 @@ async function loadPayroll() {
   clearPayrollResults();
   if (!payrollAccess) return;
   payrollUpload.hidden = !payrollAccess.canImport;
+  if (payrollAmountMode.value === 'paid') {
+    payrollStatus.textContent = 'За выбранный месяц нет данных о фактических выплатах. Для этого режима нужна выгрузка исполненных выплат СБИС.';
+    return;
+  }
   payrollStatus.textContent = 'Загружаем ФОТ…';
   try {
     const result = await reportRequest(`?resource=payroll&month=${encodeURIComponent(payrollMonth.value)}`);
@@ -339,6 +345,7 @@ payrollYear.addEventListener('change', () => {
   loadPayroll();
 });
 payrollMonth.addEventListener('change', loadPayroll);
+payrollAmountMode.addEventListener('change', loadPayroll);
 payrollSearch.addEventListener('input', renderPayrollRows);
 payrollImport.addEventListener('submit', async (event) => {
   event.preventDefault();
