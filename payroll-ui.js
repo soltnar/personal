@@ -163,19 +163,19 @@ function fillPayrollDetails(container, group, people, category, revenueData) {
   const zero = person => person.accrual === 0 && !(person.firstHalf > 0 || person.secondHalf > 0);
   const active = sorted.filter(person => !zero(person));
   const inactive = sorted.filter(zero);
-  if (active.length) renderPayrollEmployees(container,active);
+  if (active.length) renderPayrollEmployees(container,active,group.attendanceDays < group.expectedDays);
   if (inactive.length) {
     const hidden = payrollElement(container,'details','');
     payrollElement(hidden,'summary',`Без начислений и смен · ${inactive.length}`);
-    renderPayrollEmployees(hidden,inactive);
+    renderPayrollEmployees(hidden,inactive,group.attendanceDays < group.expectedDays);
   }
 }
 
-function renderPayrollEmployees(container, people) {
+function renderPayrollEmployees(container, people, incompleteAttendance) {
   const employees = payrollTable(container, ['Сотрудник','Должность','Категория','Начислено','Смены 1–15','Смены с 16','Начислено / смену','']);
   for (const person of people) {
     const row = employees.insertRow();
-    const ratio = person.comparable ? person.accrual / 100 / (person.firstHalf + person.secondHalf) : null;
+    const ratio = !incompleteAttendance && person.comparable ? person.accrual / 100 / (person.firstHalf + person.secondHalf) : null;
     [person.name,person.position || '—',payrollCategories[person.category] || payrollCategories.other,payrollRubles(person.accrual / 100),
       payrollShifts(person.firstHalf),payrollShifts(person.secondHalf),payrollRubles(ratio)]
       .forEach(value => payrollElement(row,'td',value));
@@ -250,7 +250,7 @@ function renderPayrollRows() {
       warning.setAttribute('aria-label',coverage);
     }
     payrollElement(button,'small',`${payrollRubles(accrual / 100)} · ${payrollShifts(shifts)} смен`);
-    const ratio = shifts > 0 ? accrual / 100 / shifts : null;
+    const ratio = !(group.attendanceDays < group.expectedDays) && shifts > 0 ? accrual / 100 / shifts : null;
     [payrollRubles(accrual / 100),payrollShifts(shifts),payrollRubles(ratio)]
       .forEach(value => payrollElement(row,'td',value));
     if (revenueData) {
@@ -312,9 +312,11 @@ async function loadPayroll() {
       return;
     }
     renderPayroll(result.groups,result.operatorDelivery);
-    payrollStatus.textContent = payrollMonth.value >= payrollCurrentMonth
-      ? 'Текущий месяц: предварительные начисления по последней выгрузке СБИС.'
-      : '';
+    const {attendanceDays, expectedDays} = result.groups[0];
+    const notes = [];
+    if (payrollMonth.value >= payrollCurrentMonth) notes.push('Начисления по последней выгрузке СБИС.');
+    if (attendanceDays < expectedDays) notes.push(`Данные проходной за ${attendanceDays} из ${expectedDays} дней. Показаны смены за загруженные дни.`);
+    payrollStatus.textContent = notes.join(' ');
   } catch (error) {
     if (generation === payrollGeneration) payrollStatus.textContent = error.message;
   }
