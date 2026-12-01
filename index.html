@@ -124,8 +124,8 @@
         <h3 class="panelTitle">Пользователи Saby</h3><p class="hint">После первого входа сотрудник появляется здесь без доступа. Разрешите вход и назначьте предприятия и разделы. Google-права по email не переносятся автоматически.</p>
         <button id="sabyUsersReload" class="secondaryBtn" type="button">Обновить пользователей и назначения</button>
         <div id="sabyUserList"></div>
-        <form id="sabyGrantForm" class="accessForm"><label>Пользователь<select id="sabyAccessUser" required></select></label><label>Предприятие<select id="sabyAccessRestaurant" required></select></label><div class="accessRoles"><label><input type="checkbox" name="sabyRole" value="kitchen">Кухня</label><label><input type="checkbox" name="sabyRole" value="hall">Зал</label><label><input type="checkbox" name="sabyRole" value="bar">Бар</label><label><input type="checkbox" name="sabyRole" value="delivery">Доставка</label><label><input type="checkbox" name="sabyRole" value="operators">Операторы</label></div><button type="submit">Назначить доступ Saby</button></form>
-        <p class="hint">Список предприятий берётся из справочника. Блокировка пользователя завершает его сеансы приложения.</p>
+        <form id="sabyGrantForm" class="accessForm"><label>Пользователь<select id="sabyAccessUser" required></select></label><fieldset class="accessVenuePicker"><legend>Предприятия</legend><div class="accessVenueToolbar"><button id="sabyAllVenues" type="button" class="textBtn">Все рестораны</button><button id="sabyNoVenues" type="button" class="textBtn">Снять выбор</button><span id="sabyVenueCount" class="hint" aria-live="polite"></span></div><div id="sabyVenueChecklist" class="restaurantChecklist"></div></fieldset><div class="accessRoles"><label><input type="checkbox" name="sabyRole" value="kitchen">Кухня</label><label><input type="checkbox" name="sabyRole" value="hall">Зал</label><label><input type="checkbox" name="sabyRole" value="bar">Бар</label><label><input type="checkbox" name="sabyRole" value="delivery">Доставка</label><label><input type="checkbox" name="sabyRole" value="operators">Операторы</label></div><button type="submit">Сохранить права</button></form>
+        <p class="hint">Сохранение заменяет набор разделов на выбранных предприятиях. «Операторы» доступны только для колл-центра.</p>
         <p id="sabyAdminStatus" role="status"></p>
       </div>
     </details>
@@ -233,7 +233,7 @@
 
   <script src="script.js?v=5.0.29"></script>
   <script src="report-ui.js?v=5.0.30"></script>
-  <script src="saby-login.js?v=5.0.29"></script>
+  <script src="saby-login.js?v=5.0.40"></script>
   <script src="payroll-ui.js?v=5.0.39"></script>
   <script src="workspace.js?v=5.0.30"></script>
   <script src="access-ui.js?v=5.0.29"></script>
