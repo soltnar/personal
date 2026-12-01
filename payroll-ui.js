@@ -308,7 +308,8 @@ async function loadPayroll() {
   }
   payrollStatus.textContent = 'Загружаем ФОТ…';
   try {
-    const result = await reportRequest(`?resource=payroll&month=${encodeURIComponent(payrollMonth.value)}`);
+    const query = `?resource=payroll&month=${encodeURIComponent(payrollMonth.value)}`;
+    const result = await reportRequest(query);
     if (generation !== payrollGeneration) return;
     if (!result.groups.length) {
       payrollStatus.textContent = 'За этот месяц нет доступной ведомости.';
@@ -319,7 +320,25 @@ async function loadPayroll() {
     const notes = [];
     if (payrollMonth.value >= payrollCurrentMonth) notes.push('Начисления по последней выгрузке СБИС.');
     if (attendanceDays < expectedDays) notes.push(`Данные проходной за ${attendanceDays} из ${expectedDays} дней. Показаны смены за загруженные дни.`);
-    payrollStatus.textContent = notes.join(' ');
+    payrollStatus.textContent = [...notes,'Загружаем выручку доставки и зала…'].join(' ');
+    try {
+      const revenue = await reportRequest(query + '&action=channel-revenue');
+      if (generation !== payrollGeneration) return;
+      const byPoint = new Map(revenue.groups.map(group => [group.name,group]));
+      payrollOperatorDelivery = revenue.operatorDelivery;
+      for (const group of payrollRows) {
+        const point = byPoint.get(group.name);
+        if (!point) continue;
+        group.deliveryRevenueData = point.delivery;
+        group.categoryRevenue.hall = point.hall;
+      }
+      if (['delivery','hall','operators'].includes(payrollCategory)) renderPayrollRows();
+      payrollStatus.textContent = notes.join(' ');
+    } catch {
+      if (generation === payrollGeneration) {
+        payrollStatus.textContent = [...notes,'Не удалось загрузить выручку доставки и зала.'].join(' ');
+      }
+    }
   } catch (error) {
     if (generation === payrollGeneration) payrollStatus.textContent = error.message;
   }
