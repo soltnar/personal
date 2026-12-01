@@ -17,11 +17,16 @@ let payrollAccessRequest = 0;
 let payrollRows = [];
 let payrollOperatorDelivery = null;
 let payrollCategory = 'all';
+let payrollRequest = null;
+let payrollLoadedMonth = '';
+let payrollLoadedAt = 0;
 
 function clearPayroll() {
   payrollGeneration++;
   payrollAccessRequest++;
   payrollAccess = null;
+  payrollRequest = null;
+  payrollLoadedMonth = '';
   clearPayrollResults();
   payrollStatus.textContent = '';
   payrollUpload.hidden = true;
@@ -297,25 +302,46 @@ function renderPayroll(groups,operatorDelivery) {
   }
   renderPayrollRows();
 }
-async function loadPayroll() {
-  const generation = ++payrollGeneration;
-  clearPayrollResults();
+function loadPayroll(force = false) {
   if (!payrollAccess) return;
+  const month = payrollMonth.value;
+  const mode = payrollAmountMode.value;
+  if (force !== true && payrollRequest?.month === month && payrollRequest.mode === mode) return payrollRequest.promise;
+  if (force !== true && mode === 'accrual' && payrollLoadedMonth === month && Date.now() - payrollLoadedAt < 60_000) return;
+  const request = {month,mode,promise:null};
+  payrollRequest = request;
+  request.promise = fetchPayroll(month,mode).finally(() => {
+    if (payrollRequest === request) payrollRequest = null;
+  });
+  return request.promise;
+}
+
+async function fetchPayroll(month,mode) {
+  const generation = ++payrollGeneration;
+  const keepTable = mode === 'accrual' && month === payrollLoadedMonth;
+  if (!keepTable) {
+    payrollLoadedMonth = '';
+    clearPayrollResults();
+  }
   payrollUpload.hidden = !payrollAccess.canImport;
-  if (payrollAmountMode.value === 'paid') {
+  if (mode === 'paid') {
     payrollStatus.textContent = 'За выбранный месяц нет данных о фактических выплатах. Для этого режима нужна выгрузка исполненных выплат СБИС.';
     return;
   }
   payrollStatus.textContent = 'Загружаем ФОТ…';
   try {
-    const query = `?resource=payroll&month=${encodeURIComponent(payrollMonth.value)}`;
+    const query = `?resource=payroll&month=${encodeURIComponent(month)}`;
     const result = await reportRequest(query);
     if (generation !== payrollGeneration) return;
     if (!result.groups.length) {
+      payrollLoadedMonth = '';
+      clearPayrollResults();
       payrollStatus.textContent = 'За этот месяц нет доступной ведомости.';
       return;
     }
     renderPayroll(result.groups,result.operatorDelivery);
+    payrollLoadedMonth = month;
+    payrollLoadedAt = Date.now();
     const {attendanceDays, expectedDays} = result.groups[0];
     const notes = [];
     if (payrollMonth.value >= payrollCurrentMonth) notes.push('Начисления по последней выгрузке СБИС.');
@@ -340,7 +366,9 @@ async function loadPayroll() {
       }
     }
   } catch (error) {
-    if (generation === payrollGeneration) payrollStatus.textContent = error.message;
+    if (generation === payrollGeneration) payrollStatus.textContent = keepTable
+      ? 'Не удалось обновить отчёт. Показаны ранее загруженные данные.'
+      : error.message;
   }
 }
 
@@ -394,7 +422,7 @@ payrollImport.addEventListener('submit', async (event) => {
     await reportRequest(`?resource=payroll&month=${encodeURIComponent(month)}`, {method:'POST', body:JSON.stringify({groups})});
     if (generation === payrollGeneration) {
       file.value = '';
-      await loadPayroll();
+      await loadPayroll(true);
     }
   } catch (error) {
     if (generation === payrollGeneration) payrollStatus.textContent = error.message;
