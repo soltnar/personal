@@ -127,6 +127,8 @@ function payrollCoverage(group) {
   return '';
 }
 
+const payrollRevenueLabels = {kitchen:'Выручка кухни',hall:'Выручка зала без доставки',bar:'Выручка бара',delivery:'Выручка доставки точки'};
+
 function fillPayrollDetails(container, group, people, category, revenueData) {
   const notes = [];
   if (category === 'all') {
@@ -137,7 +139,7 @@ function fillPayrollDetails(container, group, people, category, revenueData) {
     const coverage = payrollCoverage(revenueData);
     if (coverage) notes.push(coverage);
     if (revenueData.observedRevenue != null) {
-      const label = category === 'operators' ? 'Выручка доставки всей сети' : category === 'delivery' ? 'Выручка доставки точки' : 'Выручка точки';
+      const label = category === 'operators' ? 'Выручка доставки всей сети' : (payrollRevenueLabels[category] ?? 'Выручка точки');
       notes.push(`${label}: ${payrollRubles(revenueData.observedRevenue)}`);
     }
   }
@@ -202,7 +204,7 @@ function renderPayrollRows() {
   const rows = payrollRows.filter(group => group.name.toLocaleLowerCase('ru').replace(/ё/g,'е').includes(search))
     .map(group => ({
       group,
-      revenueData:showRevenue ? (operators ? delivery : couriers ? (group.deliveryRevenueData ?? {revenueDays:0}) : group) : null,
+      revenueData:showRevenue ? (operators ? delivery : all ? group : ((couriers ? group.deliveryRevenueData : group.categoryRevenue?.[category]) ?? {revenueDays:0})) : null,
       accrual:all ? group.accrual : group.categoryTotals?.[category] ?? 0,
       shifts:all ? group.shifts : group.categoryShifts?.[category] ?? null,
       people:all ? group.employees : group.employees.filter(person => person.category === category),
@@ -225,14 +227,14 @@ function renderPayrollRows() {
     ['Начислено',payrollRubles(accrualTotal / 100)],
     [shiftRows.length < rows.length ? 'Смены по точкам с данными' : 'Учтённые смены',payrollShifts(shiftRows.length ? shiftTotal : null)],
     ...(operators ? [['Выручка доставки сети',payrollRubles(revenueTotal)]] : []),
-    ...(showRevenue ? [[all ? 'ФОТ / выручка · по точкам с выручкой' : operators ? 'ФОТ операторов / выручка доставки сети' : couriers ? 'ФОТ доставки / выручка доставки её точек' : 'ФОТ категории / выручка её точек',percent(comparable.reduce((sum,row) => sum + row.accrual,0),revenueTotal)]] : [])
+    ...(showRevenue ? [[all ? 'ФОТ / выручка · по точкам с выручкой' : operators ? 'ФОТ операторов / выручка доставки сети' : 'ФОТ категории / ' + payrollRevenueLabels[category].toLowerCase(),percent(comparable.reduce((sum,row) => sum + row.accrual,0),revenueTotal)]] : [])
   ]) {
     const item = payrollElement(totals,'div','');
     payrollElement(item,'strong',value);
     payrollElement(item,'span',label);
   }
   const columns = ['Предприятие','Начислено','Смены','ФОТ / смену'];
-  if (showRevenue) columns.push(operators ? 'Выручка доставки сети' : couriers ? 'Выручка доставки точки' : 'Выручка точки','ФОТ / выручка');
+  if (showRevenue) columns.push(operators ? 'Выручка доставки сети' : (payrollRevenueLabels[category] ?? 'Выручка точки'),'ФОТ / выручка');
   const body = payrollTable(payrollResults,columns);
   body.closest('table').className = 'payrollSites';
   for (const {group,revenueData,accrual,shifts,people} of rows) {
