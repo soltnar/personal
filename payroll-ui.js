@@ -20,12 +20,14 @@ let payrollCategory = 'all';
 let payrollRequest = null;
 let payrollLoadedMonth = '';
 let payrollLoadedAt = 0;
+const payrollChecks = new Map();
 
 function clearPayroll() {
   payrollGeneration++;
   payrollAccessRequest++;
   payrollAccess = null;
   payrollRequest = null;
+  payrollChecks.clear();
   payrollLoadedMonth = '';
   clearPayrollResults();
   payrollStatus.textContent = '';
@@ -55,42 +57,6 @@ async function syncPayrollAccess(identity) {
   } catch {
     if (request === payrollAccessRequest) payrollStatus.textContent = 'Доступ к ФОТ не назначен или сервис недоступен.';
   }
-}
-
-function payrollAmount(value) {
-  if (value == null || value === '') return 0;
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('В ведомости есть некорректная сумма.');
-  return Math.round(value * 100);
-}
-
-function parsePayrollWorkbook(book) {
-  const sheet = book.Sheets[book.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(sheet, {header:1, raw:true, blankrows:true, range:0});
-  const header = rows[0] || [];
-  const [name, accrual, id, link] = ['Подразделение/ФИО','Начисления','Идентификатор сотрудника','Ссылка на сотрудника'].map(title => header.indexOf(title));
-  if ([name, accrual, id].some(column => column < 0) || !sheet['!rows']) {
-    throw new Error('Загрузите Excel из отчёта СБИС «Расчётная ведомость» по сотрудникам.');
-  }
-  const [position, organization] = ['Должность','Организация'].map(title => header.indexOf(title));
-  const groups = [];
-  let group;
-  for (const [index, row] of rows.entries()) {
-    if (!index || !row.some(value => value != null && value !== '')) continue;
-    const level = sheet['!rows'][index]?.level || 0;
-    const title = String(row[name] ?? '').trim();
-    if (!title) throw new Error(`Не указано подразделение или ФИО в строке ${index + 1}.`);
-    if (!level && !row[id]) {
-      group = {name:title, accrual:payrollAmount(row[accrual]), employees:[]};
-      groups.push(group);
-    } else if (row[id] && level && group) {
-      const cell = link >= 0 && sheet[XLSX.utils.encode_cell({r:index,c:link})];
-      group.employees.push({id:String(row[id]), name:title, position:String(row[position] ?? '').trim(), accrual:payrollAmount(row[accrual]), link:String(cell?.l?.Target || row[link] || '')});
-    } else if (!level || !group || row[position] || row[organization]) {
-      throw new Error(`Не удалось определить подразделение в строке ${index + 1}.`);
-    }
-  }
-  if (!groups.some(item => item.employees.length)) throw new Error('В ведомости нет строк сотрудников.');
-  return groups;
 }
 
 function payrollElement(parent, tag, text) {
@@ -329,8 +295,16 @@ async function fetchPayroll(month,mode) {
     return;
   }
   payrollStatus.textContent = 'Загружаем ФОТ…';
+  const query = `?resource=payroll&month=${encodeURIComponent(month)}`;
+  if (payrollAccess.canImport && Date.now() - (payrollChecks.get(month) ?? 0) >= 60_000) {
+    payrollChecks.set(month, Date.now());
+    void reportRequest(query + '&action=refresh', {method:'POST'}).then(({updated}) => {
+      if (updated && generation === payrollGeneration) void loadPayroll(true);
+    }).catch(() => {
+      // The saved statement remains available if Saby is temporarily unavailable.
+    });
+  }
   try {
-    const query = `?resource=payroll&month=${encodeURIComponent(month)}`;
     const result = await reportRequest(query);
     if (generation !== payrollGeneration) return;
     if (!result.groups.length) {
@@ -423,7 +397,8 @@ payrollImport.addEventListener('submit', async (event) => {
       const fileMonth = '20' + knownMonth[2] + '-' + String(months.indexOf(knownMonth[1].toLowerCase()) + 1).padStart(2, '0');
       if (fileMonth !== month) throw new Error('Месяц в имени ведомости не совпадает с выбранным.');
     }
-    const groups = parsePayrollWorkbook(XLSX.read(await source.arrayBuffer(), {type:'array',cellStyles:true}));
+    const {parsePayrollWorkbook} = await import("./supabase/functions/_shared/payroll-workbook.mjs?v=2");
+    const groups = parsePayrollWorkbook(XLSX.read(await source.arrayBuffer(), {type:'array',cellStyles:true}), XLSX);
     if (generation !== payrollGeneration || !session || session.user.id !== (await getReportSession())?.user.id) return;
     await reportRequest(`?resource=payroll&month=${encodeURIComponent(month)}`, {method:'POST', body:JSON.stringify({groups})});
     if (generation === payrollGeneration) {

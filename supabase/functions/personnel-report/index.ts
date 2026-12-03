@@ -2,13 +2,15 @@ import { validatePayroll, buildPayroll } from './payroll.mjs';
 import { summarizeAttendance, restrictRows, roleKeys } from './engine.mjs';
 import { readHistoryMetrics, readPayrollDelivery } from './history.mjs';
 import { readSabyIdentity } from './identity.ts';
+import { parsePayrollWorkbook } from '../_shared/payroll-workbook.mjs';
+import { downloadSabyPayroll } from './payroll-saby.mjs';
 const URL_BASE = Deno.env.get('SUPABASE_URL')!;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const OWNER = 'soltnar@gmail.com';
 const cors = {'Access-Control-Allow-Origin':'https://soltnar.github.io','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Cache-Control':'no-store'};
 const json = (data: unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json'}});
 async function db(path:string, init:RequestInit={}) {
-  const response=await fetch(`${URL_BASE}/rest/v1/${path}`,{...init,signal:AbortSignal.timeout(20000),headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json',Prefer:'return=representation,resolution=merge-duplicates'}});
+  const response=await fetch(`${URL_BASE}/rest/v1/${path}`,{...init,signal:AbortSignal.timeout(20000),headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,'Content-Type':'application/json',Prefer:'return=representation,resolution=merge-duplicates',...init.headers}});
   if(!response.ok) throw new Error('Ошибка чтения базы');
   return response.status===204?[]:await response.json();
 }
@@ -20,6 +22,39 @@ async function pages(path:string) {
   }
   throw new Error('Превышен объём отчёта');
 }
+const payrollCacheDay = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'});
+const payrollRefreshes = new Map<string,Promise<boolean>>();
+
+async function refreshPayroll(month:string) {
+  const [snapshot] = await db(`personnel_payroll_months?select=updated_at&month=eq.${month}`);
+  const day = payrollCacheDay.format(new Date());
+  if (day.slice(0,7) < month || (snapshot && payrollCacheDay.format(new Date(snapshot.updated_at)) >= day)) return false;
+  const XLSX = await import('npm:xlsx@0.18.5');
+  const workbook = await downloadSabyPayroll(month, (name:string) => Deno.env.get(name));
+  const groups = validatePayroll(parsePayrollWorkbook(XLSX.read(workbook,{type:'array',cellStyles:true}), XLSX));
+  if (!groups) throw new Error('Invalid Saby payroll workbook');
+  const updated_at = new Date().toISOString();
+  if (snapshot) {
+    const rows = await db(`personnel_payroll_months?month=eq.${month}&updated_at=eq.${encodeURIComponent(snapshot.updated_at)}`,{
+      method:'PATCH', body:JSON.stringify({groups,updated_at}),
+    });
+    return rows.length > 0;
+  }
+  const rows = await db('personnel_payroll_months?on_conflict=month',{
+    method:'POST', headers:{Prefer:'return=representation,resolution=ignore-duplicates'},
+    body:JSON.stringify({month,groups,updated_at}),
+  });
+  return rows.length > 0;
+}
+
+function checkPayrollRefresh(month:string) {
+  const running = payrollRefreshes.get(month);
+  if (running) return running;
+  const refresh = refreshPayroll(month).finally(() => payrollRefreshes.delete(month));
+  payrollRefreshes.set(month, refresh);
+  return refresh;
+}
+
 Deno.serve(async(req)=>{
   if(req.method==='OPTIONS') return new Response(null,{headers:cors});
   try {
@@ -53,6 +88,10 @@ Deno.serve(async(req)=>{
       if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) return json({error:'Выберите месяц'},400);
       if(req.method==='POST'){
         if(!admin) return json({error:'Импорт доступен владельцу'},403);
+        if(url.searchParams.get('action')==='refresh'){
+          try { return json({updated:await checkPayrollRefresh(month)}); }
+          catch { return json({error:'Не удалось обновить ведомость из СБИС'},502); }
+        }
         const raw=await req.text();
         if(raw.length>2_000_000) return json({error:'Ведомость слишком большая'},413);
         let input;
