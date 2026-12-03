@@ -344,7 +344,13 @@ async function fetchPayroll(month,mode) {
     payrollLoadedAt = Date.now();
     const {attendanceDays, expectedDays} = result.groups[0];
     const notes = [];
-    if (payrollMonth.value >= payrollCurrentMonth) notes.push('Начисления по последней выгрузке СБИС.');
+    const importedAt = new Date(result.updatedAt ?? NaN);
+    if (Number.isFinite(importedAt.getTime())) {
+      const imported = new Intl.DateTimeFormat('ru-RU', {
+        dateStyle:'short', timeStyle:'short', timeZone:'Europe/Moscow',
+      }).format(importedAt);
+      notes.push(`Ведомость загружена ${imported} (МСК).`);
+    }
     if (attendanceDays < expectedDays) notes.push(`Данные проходной за ${attendanceDays} из ${expectedDays} дней. Показаны смены за загруженные дни.`);
     payrollStatus.textContent = [...notes,'Загружаем выручку доставки и зала…'].join(' ');
     try {
