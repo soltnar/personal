@@ -1,3 +1,4 @@
+import { get } from 'node:https';
 import template from './payroll-export-template.mjs';
 
 function setField(record, field, value) {
@@ -53,26 +54,35 @@ export async function downloadSabyPayroll(month, env, request = fetch) {
     id: '0', method: 'FileTransfer.Download', protocol: '6',
     params: btoa(JSON.stringify({id: fileId, storage: 'excel'})),
   });
-  const download = await requestStage(request, 'https://online.saby.ru/file-transfer/service/?' + query, {
-    headers, signal, redirect: 'error',
-  }, 'download');
-  if (!download.ok) throw new Error('Saby payroll download failed');
-  const maximumBytes = 10_000_000;
-  if (!download.body || Number(download.headers.get('content-length')) > maximumBytes) {
-    throw new Error('Saby payroll workbook exceeds the download limit');
-  }
-  const reader = download.body.getReader();
-  const chunks = [];
-  let bytes = 0;
-  for (;;) {
-    const {done, value} = await reader.read();
-    if (done) break;
-    bytes += value.byteLength;
-    if (bytes > maximumBytes) {
-      await reader.cancel();
-      throw new Error('Saby payroll workbook exceeds the download limit');
-    }
-    chunks.push(value);
-  }
-  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+  const url = 'https://online.saby.ru/file-transfer/service/?' + query;
+  return new Promise((resolve, reject) => {
+    const req = get(url, {headers: {...headers, 'Accept-Encoding': 'identity'}, signal}, response => {
+      const length = Number(response.headers['content-length']);
+      if (response.statusCode !== 200 || length > 10_000_000) {
+        response.destroy();
+        reject(new Error('Saby payroll download failed'));
+        return;
+      }
+      const chunks = [];
+      let bytes = 0;
+      response.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 10_000_000 || (length && bytes > length)) {
+          response.destroy(new Error('Saby payroll download exceeds its declared size'));
+        } else {
+          chunks.push(chunk);
+        }
+      });
+      response.on('error', reject);
+      response.on('end', async () => {
+        if (length && length !== bytes) {
+          reject(new Error('Saby payroll download is incomplete'));
+          return;
+        }
+        try { resolve(new Uint8Array(await new Blob(chunks).arrayBuffer())); }
+        catch (error) { reject(error); }
+      });
+    });
+    req.on('error', reject);
+  });
 }
