@@ -53,8 +53,34 @@ function combineBelinskogoPayroll(groups) {
   return result;
 }
 
+const remoteReviewEmployees = new Set([
+  '911d7b9a-65fe-45c6-b8d2-a19edcb65fb5',
+  '60248daa-e42b-4833-9f43-8d12a25b2b59',
+]);
+
+function reassignRemoteReviewPayroll(groups) {
+  const centre = groups.find(group => canonicalRestaurantName(group.name) === 'Коминтерна 166 CALL CENTRE');
+  if (!centre) return groups;
+  const employees = centre.employees.filter(employee => remoteReviewEmployees.has(employee.id));
+  if (!employees.length) return groups;
+  const accrual = employees.reduce((sum, employee) => sum + employee.accrual, 0);
+  const unassigned = groups.find(group => nameKey(group.name) === 'без подразделения');
+  const result = groups.map(group => {
+    if (group === centre) return {
+      ...group, accrual:group.accrual - accrual,
+      employees:group.employees.filter(employee => !remoteReviewEmployees.has(employee.id)),
+    };
+    if (group === unassigned) return {
+      ...group, accrual:group.accrual + accrual, employees:[...group.employees, ...employees],
+    };
+    return group;
+  });
+  if (!unassigned) result.push({name:'Без подразделения', accrual, employees});
+  return result;
+}
+
 export function buildPayroll(sourceGroups, days, sales, scope, expectedDays, identityDays = []) {
-  const groups = combineBelinskogoPayroll(sourceGroups);
+  const groups = reassignRemoteReviewPayroll(combineBelinskogoPayroll(sourceGroups));
   const names = new Map();
   const persons = new Map();
   const payrollNames = new Map();
