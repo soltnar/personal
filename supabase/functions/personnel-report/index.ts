@@ -90,7 +90,12 @@ Deno.serve(async(req)=>{
         if(!admin) return json({error:'Импорт доступен владельцу'},403);
         if(url.searchParams.get('action')==='refresh'){
           try { return json({updated:await checkPayrollRefresh(month)}); }
-          catch { return json({error:'Не удалось обновить ведомость из СБИС'},502); }
+          catch (error) {
+            const message = error instanceof Error ? error.message : '';
+            const safe = /^(Saby (?:payroll|did not)|Invalid Saby|Ошибка чтения базы|Не удалось определить подразделение|Загрузите Excel|В ведомости|XLSX\.read)/.test(message);
+            console.error('Payroll refresh failed:', safe ? message : error instanceof Error ? error.name : 'UnknownError');
+            return json({error:'Не удалось обновить ведомость из СБИС'},502);
+          }
         }
         const raw=await req.text();
         if(raw.length>2_000_000) return json({error:'Ведомость слишком большая'},413);
