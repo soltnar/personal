@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer';
+import { request as httpsRequest } from 'node:https';
 import { sabyFullName } from './saby-oauth.ts';
 
 const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -31,11 +33,46 @@ async function staffToken() {
   return token;
 }
 
+function readStaffPage(token: string, body: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const request = httpsRequest('https://online.saby.ru/service/?srv=1', {
+      method:'POST', signal:AbortSignal.timeout(20_000),
+      headers:{'Content-Type':'application/json; charset=utf-8','Content-Length':Buffer.byteLength(body),'X-SBISAccessToken':token},
+    }, response => {
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(new Error('Кадровый справочник СБИС недоступен.'));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      response.on('data', (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > 5_000_000) response.destroy(new Error('Слишком большой ответ кадрового справочника СБИС.'));
+        else chunks.push(chunk);
+      });
+      response.on('error', reject);
+      response.on('end', () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+        catch { reject(new Error('Некорректный ответ кадрового справочника СБИС.')); }
+      });
+    });
+    request.on('error', () => reject(new Error('Не удалось получить ответ кадрового справочника СБИС.')));
+    request.end(body);
+  });
+}
+
 async function staffRpc(token: string, method: string, params: object) {
+  const body = JSON.stringify({jsonrpc:'2.0', method, id:1, params:{'Параметр':params}});
+  if (method === 'СБИС.СписокСотрудников') {
+    const data = await readStaffPage(token, body) as {error?:unknown; result?:unknown};
+    if (data.error || !data.result) throw new Error('Кадровый справочник СБИС не вернул список сотрудников.');
+    return data.result;
+  }
   const response = await fetch('https://online.saby.ru/service/?srv=1', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-SBISAccessToken': token },
-    body: JSON.stringify({jsonrpc:'2.0', method, id:1, params:{'Параметр':params}}),
+    body,
   });
   if (!response.ok) throw new Error('Кадровый справочник СБИС недоступен.');
   const data = await response.json();
