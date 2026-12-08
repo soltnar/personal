@@ -42,12 +42,38 @@ function renderSabyVenues(){
   updateSabyGrantSelection();
 }
 
+function sabyBindingControl(user, status) {
+  if (user.staff_employee_id) {
+    const label = document.createElement('span');
+    label.textContent = 'Кадровая карточка привязана';
+    return label;
+  }
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondaryBtn';
+  button.textContent = 'Привязать карточку СБИС';
+  button.disabled = !user.enabled;
+  button.onclick = async () => {
+    button.disabled = true;
+    status.textContent = 'Проверяем кадровый справочник СБИС…';
+    try {
+      await sabyAuthRequest('admin', {operation:'bindStaff', subject:user.subject}, true);
+      await reloadSabyUsers();
+      status.textContent = 'Карточка привязана. Сотрудник может заново войти через СБИС.';
+    } catch (error) {
+      status.textContent = error.message;
+      button.disabled = false;
+    }
+  };
+  return button;
+}
+
 async function reloadSabyUsers(){
   const status=document.getElementById('sabyAdminStatus');
   try{
     const data=await sabyAuthRequest('admin',null,true);const users=document.getElementById('sabyUserList'),select=document.getElementById('sabyAccessUser');const previousUser=select.value;users.replaceChildren();select.replaceChildren();
     document.getElementById('sabyClientId').value=data.config[0]?.client_id||'';
-    for(const user of data.users){const item=document.createElement('div');item.className='grantRow';const text=document.createElement('span');text.textContent=`${user.display_name}${user.login?' · '+user.login:''} · ID ${user.subject} · ${user.enabled?'вход разрешён':'ожидает разрешения'}`;const button=document.createElement('button');button.className='secondaryBtn';button.textContent=user.enabled?'Заблокировать':'Разрешить вход';button.onclick=async()=>{try{await sabyAuthRequest('admin',{operation:'enable',subject:user.subject,enabled:!user.enabled},true);await reloadSabyUsers();}catch(e){status.textContent=e.message;}};item.append(text,button);users.append(item);const option=document.createElement('option');option.value=user.subject;option.textContent=`${user.display_name}${user.login?' ('+user.login+')':''}`;select.append(option);}
+    for(const user of data.users){const item=document.createElement('div');item.className='grantRow';const text=document.createElement('span');text.textContent=`${user.display_name}${user.login?' · '+user.login:''} · ID ${user.subject} · ${user.enabled?'вход разрешён':'ожидает разрешения'}`;const button=document.createElement('button');button.className='secondaryBtn';button.textContent=user.enabled?'Заблокировать':'Разрешить вход';button.onclick=async()=>{try{await sabyAuthRequest('admin',{operation:'enable',subject:user.subject,enabled:!user.enabled},true);await reloadSabyUsers();}catch(e){status.textContent=e.message;}};item.append(text,button);if(user.subject.startsWith('presto:'))item.append(sabyBindingControl(user,status));users.append(item);const option=document.createElement('option');option.value=user.subject;option.textContent=`${user.display_name}${user.login?' ('+user.login+')':''}`;select.append(option);}
     for(const grant of data.grants){const item=document.createElement('div');item.className='grantRow';const text=document.createElement('span');const user=data.users.find(u=>u.subject===grant.subject);text.textContent=`${user?.display_name||grant.subject} · ${grant.restaurant} · ${grant.roles.map(r=>roleLabels[r]).join(', ')}`;const remove=document.createElement('button');remove.className='textBtn';remove.textContent='Отозвать доступ к точке';remove.onclick=async()=>{try{await sabyAuthRequest('admin',{operation:'grant',...grant,roles:[]},true);await reloadSabyUsers();}catch(e){status.textContent=e.message;}};item.append(text,remove);users.append(item);}
     if(data.users.some(user=>user.subject===previousUser))select.value=previousUser;
     renderSabyVenues();

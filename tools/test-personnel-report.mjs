@@ -30,9 +30,10 @@ globalThis.fetch=async(url,init={})=>{
   let body;
   if(new URL(url).hostname==='history.ilgp.ru')body={metrics:[],completeDates:['2026-10-14'],network:[{dateIso:'2026-10-14',orders:0,revenue:0}]};
   else if(path==='/oauth/service/')body={token:'test'};
+  else if(new URL(url).hostname==='online.saby.ru')body={result:{'Сотрудник':[{'Идентификатор':'staff-1','Фамилия':'Тест','Имя':'Сотрудник','Принят':'01.01.2020','Должность':{'Название':'Кассир'}}],'Навигация':{'ЕстьЕще':'Нет'}}};
   else if(new URL(url).hostname==='rest.saby.ru')body={result:{s:[],d:[],n:false}};
-  else if(path.includes('personnel_saby_sessions'))body=[{subject:'456:123'}];
-  else if(path.includes('personnel_saby_users'))body=sabyEnabled?[{subject:'456:123',display_name:'Saby сотрудник'}]:[];
+  else if(path.includes('personnel_saby_sessions'))body=[{subject:'presto:123'}];
+  else if(path.includes('personnel_saby_users'))body=sabyEnabled?[{subject:'presto:123',display_name:'Тест Сотрудник',staff_employee_id:'staff-1',staff_name:'Тест Сотрудник',staff_positions:['Кассир']}]:[];
   else if(path.includes('personnel_saby_access'))body=grants;
   else if(path==='/auth/v1/user')body={email,email_confirmed_at:'2026-01-01'};
   else if(path.includes('personnel_access'))body=access;
