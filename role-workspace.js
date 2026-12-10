@@ -61,7 +61,8 @@ function deliveryOrdersPerShift(row,role='delivery'){
 function renderCompactTable(){
   const role=activeReportRole,query=document.getElementById('siteSearch').value.trim().toLocaleLowerCase('ru');
   const rows=compactRows.filter(row=>(role==='all'||reportRoleAllowed(row,role))&&(!['hall','bar','support'].includes(role)||row[role]>0||row[roleRevenue[role]]>0)&&(!['delivery','operators'].includes(role)||deliveryRowVisible(row,role))&&row.restaurant.toLocaleLowerCase('ru').includes(query));
-  const heads=['Предприятие','Смены',role==='kitchen'?'Выручка кухни':role==='bar'?'Выручка бара':role==='delivery'?'Сумма заказов доставки':role==='operators'?'Сумма заказов сети с самовывозом':role==='hall'?'Выручка без доставки':role==='support'?'':'Общая выручка',role==='all'?'Проверка':'₽/смену',...(['delivery','operators'].includes(role)?['Зак. / смену']:[]),''];
+  document.getElementById('resultTable').classList.toggle('kitchenTable',role==='kitchen');
+  const heads=['Предприятие','Смены',role==='kitchen'?'Выручка кухни':role==='bar'?'Выручка бара':role==='delivery'?'Сумма заказов доставки':role==='operators'?'Сумма заказов сети с самовывозом':role==='hall'?'Выручка без доставки':role==='support'?'':'Общая выручка',role==='all'?'Проверка':'₽/смену',...(role==='kitchen'?['Дней сверх штатки']:[]),...(['delivery','operators'].includes(role)?['Зак. / смену']:[]),''];
   document.getElementById('resultTable').classList.toggle('deliveryTable',['delivery','operators'].includes(role));
   document.querySelector('#resultTable thead tr').innerHTML=heads.map((label,index)=>`<th scope="col">${label||'<span class="srOnly">Подробнее</span>'}</th>`).join('');
   tableBody.replaceChildren();
@@ -69,9 +70,10 @@ function renderCompactTable(){
     const index=compactRows.indexOf(row),production=isProductionEnterprise(row),shifts=role==='all'?row.total:row[role],revenue=production?null:row[role==='all'?'revenue':roleRevenue[role]];
     const reviews=reportReviewCount(row,role),sample=role==='all'?null:row.coverage?.[role]||productivitySample(row,role);
     const warning=reviews+(sample?.missing||0),ordersPerShift=['delivery','operators'].includes(role)?deliveryOrdersPerShift(row,role):null;
+    const excessDays=role==='kitchen'?kitchenExcessDays(row):null;
     const tr=document.createElement('tr');tr.className='compactSiteRow';tr.dataset.siteIndex=String(index);
     const title=escapeHtml(row.restaurant),subtitle=`${row.dateIso?prettyDate(row.dateIso)+' · ':''}${formatShift(shifts)} смен${['delivery','operators'].includes(role)&&Number.isFinite(row[role+'Orders'])?' · '+formatMoney(row[role+'Orders'])+' заказов':''}${production?' · Производство':Number.isFinite(revenue)?' · '+formatMoney(revenue)+' ₽':''}`;
-    tr.innerHTML=`<td><button type="button" class="siteOpen" data-site-index="${index}" aria-label="Открыть ${title}"><strong>${title}</strong>${warning?`<span class="qualityDot" title="Отметки требуют проверки: ${reviews}; пропуски выручки: ${sample?.missing||0}" aria-label="Проверить: ${warning}">${warning}</span>`:''}<small>${escapeHtml(subtitle)}</small></button></td><td>${formatShift(shifts)}</td><td>${role==='support'?'—':production?'<span class="productionText">Производство</span>':Number.isFinite(revenue)?formatMoney(revenue)+' ₽':'<span class="missingText">Нет данных</span>'}</td><td class="productivityCell">${role==='all'?(reviews?`<span class="missingText">${reviews}</span>`:'—'):formatProductivity(row,role)}${['delivery','operators'].includes(role)?'<small>₽/смену</small>':''}</td>${['delivery','operators'].includes(role)?`<td class="ordersShiftCell">${Number.isFinite(ordersPerShift)?ordersPerShift.toLocaleString('ru-RU',{maximumFractionDigits:1}):'—'}<small>зак. / смену</small></td>`:''}<td><i data-feather="chevron-right" aria-hidden="true"></i></td>`;
+    tr.innerHTML=`<td><button type="button" class="siteOpen" data-site-index="${index}" aria-label="Открыть ${title}"><strong>${title}</strong>${warning?`<span class="qualityDot" title="Отметки требуют проверки: ${reviews}; пропуски выручки: ${sample?.missing||0}" aria-label="Проверить: ${warning}">${warning}</span>`:''}<small>${escapeHtml(subtitle)}</small></button></td><td>${formatShift(shifts)}</td><td>${role==='support'?'—':production?'<span class="productionText">Производство</span>':Number.isFinite(revenue)?formatMoney(revenue)+' ₽':'<span class="missingText">Нет данных</span>'}</td><td class="productivityCell">${role==='all'?(reviews?`<span class="missingText">${reviews}</span>`:'—'):formatProductivity(row,role)}${['delivery','operators'].includes(role)?'<small>₽/смену</small>':''}</td>${role==='kitchen'?`<td class="kitchenExcessCell"><span class="${excessDays>0?'kitchenExcessCount':''}">${excessDays??'—'}</span><small aria-hidden="true">сверх штатки</small></td>`:''}${['delivery','operators'].includes(role)?`<td class="ordersShiftCell">${Number.isFinite(ordersPerShift)?ordersPerShift.toLocaleString('ru-RU',{maximumFractionDigits:1}):'—'}<small>зак. / смену</small></td>`:''}<td><i data-feather="chevron-right" aria-hidden="true"></i></td>`;
     tableBody.append(tr);
   }
   if(!rows.length)tableBody.innerHTML=`<tr><td colspan="${heads.length}" class="initialEmpty"><strong>${compactRows.length?'Предприятия не найдены':'Откройте отчёт'}</strong><span>${compactRows.length?'Измените поиск или фильтры.':'Выберите период и нажмите «Показать».'}</span></td></tr>`;
@@ -155,9 +157,21 @@ const kitchenShiftPlan = new Map([
 ]);
 const kitchenPlanColumnByWeekday = [3, 0, 0, 0, 1, 2, 2];
 
-function kitchenShiftComparison(entry) {
+function plannedKitchenShifts(entry) {
   const weekday = new Date(entry.dateIso + 'T00:00:00Z').getUTCDay();
-  const planned = kitchenShiftPlan.get(entry.restaurant)?.[kitchenPlanColumnByWeekday[weekday]];
+  return kitchenShiftPlan.get(entry.restaurant)?.[kitchenPlanColumnByWeekday[weekday]];
+}
+
+function kitchenExcessDays(row) {
+  const comparable = (row.dailyRows || [row]).filter(day =>
+    Number.isFinite(day.kitchen) && Number.isFinite(plannedKitchenShifts(day)));
+  return comparable.length
+    ? new Set(comparable.filter(day => day.kitchen > plannedKitchenShifts(day)).map(day => day.dateIso)).size
+    : null;
+}
+
+function kitchenShiftComparison(entry) {
+  const planned = plannedKitchenShifts(entry);
   const actual = entry.kitchen;
   const excess = Number.isFinite(planned) && Number.isFinite(actual) ? actual - planned : 0;
   return `<p class="kitchenShiftComparison${excess > 0 ? ' kitchenShiftComparison--over' : ''}"><span>По штатке: <strong>${Number.isFinite(planned) ? formatShift(planned) : 'не задано'}</strong></span><span>Фактически: <strong>${formatShift(actual)}</strong></span>${excess > 0 ? `<strong>Сверх плана: +${formatShift(excess)}</strong>` : ''}</p>`;

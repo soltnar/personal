@@ -201,3 +201,18 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
   background: #fff0e7;
   color: #8b3118;
 }
+
+#resultTable .kitchenExcessCount {
+  padding: .15rem .45rem;
+  border-radius: .35rem;
+  background: #fff0e7;
+  color: #8b3118;
+  font-weight: 600;
+}
+#resultTable .kitchenExcessCell small { display: none; }
+@media (max-width: 600px) {
+  #resultTable.kitchenTable .compactSiteRow td:first-child { width: 50%; }
+  #resultTable.kitchenTable .compactSiteRow td:nth-child(4) { width: 23%; }
+  #resultTable .compactSiteRow .kitchenExcessCell { width: 22%; text-align: center; }
+  #resultTable .kitchenExcessCell small { display: block; font-size: 9px; white-space: normal; }
+}
