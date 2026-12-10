@@ -1,5 +1,5 @@
 const REPORT_API = `${SUPABASE_URL}/functions/v1/personnel-report`;
-const roleLabels = { kitchen:"Кухня", hall:"Зал", bar:"Бар", delivery:"Доставка",operators:"Операторы" };
+const roleLabels = { kitchen:"Кухня", hall:"Зал", bar:"Бар", delivery:"Доставка",operators:"Операторы",support:"Мойщики и гардеробщики" };
 const roleRevenue = {kitchen:"kitchenRevenue",bar:"barRevenue",hall:"hallRevenue",delivery:"deliveryRevenue",operators:"operatorsRevenue"};
 function isProductionEnterprise(row){return row.restaurant==='Фабрика кухни';}
 function summarizeReportRevenue(rows){
@@ -67,7 +67,7 @@ function calculateScopedRows() {
   if(document.getElementById("reportView").value==="daily") return daily;
   const map=new Map();
   for(const row of daily){
-    if(!map.has(row.restaurant)) map.set(row.restaurant,{...row,dateIso:"",dailyRows:[],unclassified:[],details:{kitchen:[],hall:[],bar:[],delivery:[],operators:[]},coverage:Object.fromEntries(Object.keys(roleLabels).map(k=>[k,{revenue:0,shifts:0,covered:0,missing:0,missingShifts:0}])),kitchen:row.kitchen===null?null:0,hall:row.hall===null?null:0,bar:row.bar===null?null:0,delivery:row.delivery===null?null:0,operators:row.operators===null?null:0,hallRevenue:null,operatorsRevenue:null,operatorsOrders:null,revenue:null,kitchenRevenue:null,barRevenue:null,deliveryRevenue:null,deliveryOrders:null,total:0});
+    if(!map.has(row.restaurant)) map.set(row.restaurant,{...row,dateIso:"",dailyRows:[],unclassified:[],details:{kitchen:[],hall:[],bar:[],delivery:[],operators:[],support:[]},coverage:Object.fromEntries(Object.keys(roleLabels).map(k=>[k,{revenue:0,shifts:0,covered:0,missing:0,missingShifts:0}])),kitchen:row.kitchen===null?null:0,hall:row.hall===null?null:0,bar:row.bar===null?null:0,delivery:row.delivery===null?null:0,support:row.support===null?null:0,operators:row.operators===null?null:0,hallRevenue:null,operatorsRevenue:null,operatorsOrders:null,revenue:null,kitchenRevenue:null,barRevenue:null,deliveryRevenue:null,deliveryOrders:null,total:0});
     const target=map.get(row.restaurant);target.total+=row.total;target.hasConflict ||= row.hasConflict;
     if(row.kitchenRevenueSource==='unified')target.kitchenRevenueSource='unified';
     target.dailyRows.push(row);
@@ -85,7 +85,7 @@ function formatProductivity(row,role) {
 function productivitySample(row,role){
   // Production shifts are counted as staffing, never as a revenue gap or a
   // denominator of restaurant productivity (even if a stray revenue row exists).
-  if(isProductionEnterprise(row))return {revenue:0,shifts:0,covered:0,missing:0,missingShifts:0};
+  if(role==="support"||isProductionEnterprise(row))return {revenue:0,shifts:0,covered:0,missing:0,missingShifts:0};
   const shifts=row[role]||0,revenue=row[roleRevenue[role]];
   const valid=Number.isFinite(revenue)&&shifts>0;
   return {revenue:valid?revenue:0,shifts:valid?shifts:0,covered:valid?1:0,missing:shifts>0&&!Number.isFinite(revenue)?1:0,missingShifts:shifts>0&&!Number.isFinite(revenue)?shifts:0};
@@ -133,7 +133,7 @@ function renderProductivity(rows) {
   const container=document.getElementById('productivity');if(!container)return;
   container.replaceChildren();
   for(const [role,label] of Object.entries(roleLabels)) {
-    if(!getCheckedGroups().includes(label))continue;
+    if(role==="support"||!getCheckedGroups().includes(label))continue;
     const eligible=rows.filter(r=>!isProductionEnterprise(r)&&r.allowedRoles?.includes(role));
     if(!eligible.length) continue;
     const totals={revenue:0,shifts:0,covered:0,missing:0,missingShifts:0};
@@ -204,8 +204,8 @@ if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').cat
 
 function reportExportData(rows){
   const staffing=['kitchen','hall','bar','delivery'],roles=[...staffing,'operators'];
-  const fields=['revenue','kitchenRevenue','barRevenue','deliveryRevenue','deliveryOrders','hallRevenue','operatorsRevenue','operatorsOrders','operators'];
-  return [["Период / дата","Предприятие",...staffing.map(role=>`${roleLabels[role]}, смены`),"Общая выручка","Выручка кухни","Выручка бара","Сумма доставки","Заказы доставки","Выручка зала без доставки","Сумма заказов сети с самовывозом","Заказы сети с самовывозом","Операторы, смены",...roles.flatMap(role=>[`${roleLabels[role]} ₽/смену`,`${roleLabels[role]} смен в расчёте`,`${roleLabels[role]} пропущено предприятие-дней`])],...rows.map(row=>[row.dateIso||`${sabyFromInput.value} — ${sabyToInput.value}`,row.restaurant,...staffing.map(role=>row[role]??''),...fields.map(field=>isProductionEnterprise(row)?'':row[field]??''),...roles.flatMap(role=>{if(isProductionEnterprise(row))return ['','',''];const sample=row.coverage?.[role]||productivitySample(row,role);return [sample.shifts>0?sample.revenue/sample.shifts:'',sample.shifts,sample.missing];})])];
+  const fields=['revenue','kitchenRevenue','barRevenue','deliveryRevenue','deliveryOrders','hallRevenue','operatorsRevenue','operatorsOrders','operators','support'];
+  return [["Период / дата","Предприятие",...staffing.map(role=>`${roleLabels[role]}, смены`),"Общая выручка","Выручка кухни","Выручка бара","Сумма доставки","Заказы доставки","Выручка зала без доставки","Сумма заказов сети с самовывозом","Заказы сети с самовывозом","Операторы, смены","Мойщики и гардеробщики, смены",...roles.flatMap(role=>[`${roleLabels[role]} ₽/смену`,`${roleLabels[role]} смен в расчёте`,`${roleLabels[role]} пропущено предприятие-дней`])],...rows.map(row=>[row.dateIso||`${sabyFromInput.value} — ${sabyToInput.value}`,row.restaurant,...staffing.map(role=>row[role]??''),...fields.map(field=>isProductionEnterprise(row)?'':row[field]??''),...roles.flatMap(role=>{if(isProductionEnterprise(row))return ['','',''];const sample=row.coverage?.[role]||productivitySample(row,role);return [sample.shifts>0?sample.revenue/sample.shifts:'',sample.shifts,sample.missing];})])];
 }
 function exportReportCSV(rows){return reportExportData(rows).map(line=>line.map(value=>`"${String(value).replaceAll('"','""')}"`).join(';')).join('\n');}
 function clearScopedSession(){if(typeof clearPayroll==='function')clearPayroll();reportRows=[];reportAdmin=false;lastResultRows=[];baseRecords=[];mappedRecords=[];revenueRows=[];staffRestaurantMap.clear();if(typeof clearRoleWorkspace==='function')clearRoleWorkspace();renderTable([]);fillMultiSelect(restaurantSelect,[]);document.getElementById('accessSettings').hidden=true;document.getElementById('forceSyncBtn').hidden=true;document.getElementById('accessList').replaceChildren();}

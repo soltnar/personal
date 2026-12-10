@@ -3,7 +3,7 @@ let activeReportRole='kitchen';
 let compactRows=[];
 let loadedReportPeriod=null;
 let detailState=null;
-const roleDescriptions={operators:'Заказы всей сети с самовывозом / смены операторов',kitchen:'Выручка кухни / смены кухни',hall:'Выручка без доставки / смены зала',bar:'Выручка бара / смены бара',delivery:'Сумма заказов доставки / смены доставки; заказы / смены доставки'};
+const roleDescriptions={support:'Учтённые смены',operators:'Заказы всей сети с самовывозом / смены операторов',kitchen:'Выручка кухни / смены кухни',hall:'Выручка без доставки / смены зала',bar:'Выручка бара / смены бара',delivery:'Сумма заказов доставки / смены доставки; заказы / смены доставки'};
 function refreshIcons(){if(window.feather)window.feather.replace({'stroke-width':1.7,width:18,height:18});}
 function shortPeriod(from,to){
   const label=iso=>new Date(`${iso}T12:00:00Z`).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Moscow'});
@@ -60,8 +60,8 @@ function deliveryOrdersPerShift(row,role='delivery'){
 }
 function renderCompactTable(){
   const role=activeReportRole,query=document.getElementById('siteSearch').value.trim().toLocaleLowerCase('ru');
-  const rows=compactRows.filter(row=>(role==='all'||reportRoleAllowed(row,role))&&(!['hall','bar'].includes(role)||row[role]>0||row[roleRevenue[role]]>0)&&(!['delivery','operators'].includes(role)||deliveryRowVisible(row,role))&&row.restaurant.toLocaleLowerCase('ru').includes(query));
-  const heads=['Предприятие','Смены',role==='kitchen'?'Выручка кухни':role==='bar'?'Выручка бара':role==='delivery'?'Сумма заказов доставки':role==='operators'?'Сумма заказов сети с самовывозом':role==='hall'?'Выручка без доставки':'Общая выручка',role==='all'?'Проверка':'₽/смену',...(['delivery','operators'].includes(role)?['Зак. / смену']:[]),''];
+  const rows=compactRows.filter(row=>(role==='all'||reportRoleAllowed(row,role))&&(!['hall','bar','support'].includes(role)||row[role]>0||row[roleRevenue[role]]>0)&&(!['delivery','operators'].includes(role)||deliveryRowVisible(row,role))&&row.restaurant.toLocaleLowerCase('ru').includes(query));
+  const heads=['Предприятие','Смены',role==='kitchen'?'Выручка кухни':role==='bar'?'Выручка бара':role==='delivery'?'Сумма заказов доставки':role==='operators'?'Сумма заказов сети с самовывозом':role==='hall'?'Выручка без доставки':role==='support'?'':'Общая выручка',role==='all'?'Проверка':'₽/смену',...(['delivery','operators'].includes(role)?['Зак. / смену']:[]),''];
   document.getElementById('resultTable').classList.toggle('deliveryTable',['delivery','operators'].includes(role));
   document.querySelector('#resultTable thead tr').innerHTML=heads.map((label,index)=>`<th scope="col">${label||'<span class="srOnly">Подробнее</span>'}</th>`).join('');
   tableBody.replaceChildren();
@@ -71,7 +71,7 @@ function renderCompactTable(){
     const warning=reviews+(sample?.missing||0),ordersPerShift=['delivery','operators'].includes(role)?deliveryOrdersPerShift(row,role):null;
     const tr=document.createElement('tr');tr.className='compactSiteRow';tr.dataset.siteIndex=String(index);
     const title=escapeHtml(row.restaurant),subtitle=`${row.dateIso?prettyDate(row.dateIso)+' · ':''}${formatShift(shifts)} смен${['delivery','operators'].includes(role)&&Number.isFinite(row[role+'Orders'])?' · '+formatMoney(row[role+'Orders'])+' заказов':''}${production?' · Производство':Number.isFinite(revenue)?' · '+formatMoney(revenue)+' ₽':''}`;
-    tr.innerHTML=`<td><button type="button" class="siteOpen" data-site-index="${index}" aria-label="Открыть ${title}"><strong>${title}</strong>${warning?`<span class="qualityDot" title="Отметки требуют проверки: ${reviews}; пропуски выручки: ${sample?.missing||0}" aria-label="Проверить: ${warning}">${warning}</span>`:''}<small>${escapeHtml(subtitle)}</small></button></td><td>${formatShift(shifts)}</td><td>${production?'<span class="productionText">Производство</span>':Number.isFinite(revenue)?formatMoney(revenue)+' ₽':'<span class="missingText">Нет данных</span>'}</td><td class="productivityCell">${role==='all'?(reviews?`<span class="missingText">${reviews}</span>`:'—'):formatProductivity(row,role)}${['delivery','operators'].includes(role)?'<small>₽/смену</small>':''}</td>${['delivery','operators'].includes(role)?`<td class="ordersShiftCell">${Number.isFinite(ordersPerShift)?ordersPerShift.toLocaleString('ru-RU',{maximumFractionDigits:1}):'—'}<small>зак. / смену</small></td>`:''}<td><i data-feather="chevron-right" aria-hidden="true"></i></td>`;
+    tr.innerHTML=`<td><button type="button" class="siteOpen" data-site-index="${index}" aria-label="Открыть ${title}"><strong>${title}</strong>${warning?`<span class="qualityDot" title="Отметки требуют проверки: ${reviews}; пропуски выручки: ${sample?.missing||0}" aria-label="Проверить: ${warning}">${warning}</span>`:''}<small>${escapeHtml(subtitle)}</small></button></td><td>${formatShift(shifts)}</td><td>${role==='support'?'—':production?'<span class="productionText">Производство</span>':Number.isFinite(revenue)?formatMoney(revenue)+' ₽':'<span class="missingText">Нет данных</span>'}</td><td class="productivityCell">${role==='all'?(reviews?`<span class="missingText">${reviews}</span>`:'—'):formatProductivity(row,role)}${['delivery','operators'].includes(role)?'<small>₽/смену</small>':''}</td>${['delivery','operators'].includes(role)?`<td class="ordersShiftCell">${Number.isFinite(ordersPerShift)?ordersPerShift.toLocaleString('ru-RU',{maximumFractionDigits:1}):'—'}<small>зак. / смену</small></td>`:''}<td><i data-feather="chevron-right" aria-hidden="true"></i></td>`;
     tableBody.append(tr);
   }
   if(!rows.length)tableBody.innerHTML=`<tr><td colspan="${heads.length}" class="initialEmpty"><strong>${compactRows.length?'Предприятия не найдены':'Откройте отчёт'}</strong><span>${compactRows.length?'Измените поиск или фильтры.':'Выберите период и нажмите «Показать».'}</span></td></tr>`;
@@ -96,6 +96,7 @@ function deliveryMetrics(row,summary=false,role='delivery'){
 }
 function detailMetrics(row,role){
   if(!role)return '';
+  if(role==='support')return `<div class="detailStats"><div><strong>${formatShift(row[role])}</strong><span>Смены</span></div></div>`;
   if(isProductionEnterprise(row))return `<div class="detailStats"><div><strong>${formatShift(row[role])}</strong><span>Смены</span></div><p class="hint">Производство. Только сотрудники и смены.</p></div>`;
   const field=roleRevenue[role],revenue=row[field],sample=row.coverage?.[role]||productivitySample(row,role);
   return `<div class="detailStats"><div><strong>${formatShift(row[role])}</strong><span>Смены</span></div><div><strong>${Number.isFinite(revenue)?formatMoney(revenue)+' ₽':'—'}</strong><span>${role==='kitchen'?(row.kitchenRevenueSource==='unified'?'Выручка единого склада':'Выручка кухни'):role==='bar'?'Выручка бара':role==='delivery'?'Сумма заказов доставки':role==='operators'?'Сумма заказов сети с самовывозом':role==='hall'?'Выручка без доставки':'Общая выручка'}</span></div><div><strong>${formatProductivity(row,role)}</strong><span>₽/смену</span></div></div>${['delivery','operators'].includes(role)?deliveryMetrics(row,false,role):''}${sample.missing?`<p class="coverageWarning">Выработка не учитывает ${sample.missing} предприятие-дней без выручки (${formatShift(sample.missingShifts)} смен).</p>`:''}`;

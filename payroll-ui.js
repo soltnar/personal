@@ -9,7 +9,7 @@ const payrollTabs = document.getElementById('payrollTabs');
 const payrollHeading = document.getElementById('payrollHeading');
 const payrollSearch = document.getElementById('payrollSearch');
 const payrollNav = document.getElementById('payrollNav');
-const payrollCategories = {kitchen:'Кухня',hall:'Зал',bar:'Бар',delivery:'Доставка',operators:'Операторы',other:'Прочие должности'};
+const payrollCategories = {kitchen:'Кухня',hall:'Зал',bar:'Бар',delivery:'Доставка',operators:'Операторы',support:'Мойщики и гардеробщики',other:'Прочие должности'};
 const payrollMoney = new Intl.NumberFormat('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2});
 let payrollAccess = null;
 let payrollGeneration = 0;
@@ -168,7 +168,7 @@ function renderPayrollRows() {
   const all = category === 'all';
   const operators = category === 'operators';
   const couriers = category === 'delivery';
-  const showRevenue = category !== 'other';
+  const showRevenue = !['other','support'].includes(category);
   const delivery = payrollOperatorDelivery || {revenueDays:0};
   document.getElementById('payrollCategoryTitle').textContent = all ? 'Все категории' : payrollCategories[category];
   const search = payrollSearch.value.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');

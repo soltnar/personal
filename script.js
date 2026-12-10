@@ -202,9 +202,10 @@ function isNonRestaurantDepartment(value) {
 function classifyRole(roleText) {
   const role = normalize(roleText);
   if (/ремонтно[ -]?техническ/.test(role)) return null;
+  if (/мойщ|мойк|гардеробщ/.test(role)) return "Мойщики и гардеробщики";
   if (/повар|шеф/.test(role)) return "Кухня";
   if (/барменедж|барбэк|барбек|бармен|сомелье/.test(role)) return "Бар";
-  if (/официант|менеджер зала|мойщ|мойк|администратор|кассир|оператор|гардеробщ|раннер|ранер|аниматор|хостес/.test(role) || /^менеджер(?:\s|[.(]|$)/.test(role)) return "Зал";
+  if (/официант|менеджер зала|администратор|кассир|оператор|раннер|ранер|аниматор|хостес/.test(role) || /^менеджер(?:\s|[.(]|$)/.test(role)) return "Зал";
   if (/логист|курьер|водител/.test(role)) return "Доставка";
   return null;
 }
@@ -1258,7 +1259,7 @@ function calcWorkedSeconds(events) {
 
 function workedSecondsToShift(workedSeconds) {
   if (workedSeconds <= 0) return 0;
-  return workedSeconds > 7 * 3600 ? 1 : 0.5;
+  return workedSeconds > 8 * 3600 ? 1 : 0.5;
 }
 
 function calculate(records) {
@@ -1301,10 +1302,11 @@ function calculate(records) {
         hall: 0,
         delivery: 0,
         bar: 0,
+        support: 0,
         total: 0,
         revenue: 0,
         hasConflict: false,
-        details: { kitchen: [], hall: [], delivery: [], bar: [] }
+        details: { kitchen: [], hall: [], delivery: [], bar: [], support: [] }
       });
     });
   });
@@ -1320,11 +1322,13 @@ function calculate(records) {
     const personDetails = { person: item.person, shift: shiftValue, hasConflict: item.hasConflict, reviewReason: item.reviewReason };
     if (item.group === "Кухня") row.details.kitchen.push(personDetails);
     if (item.group === "Зал") row.details.hall.push(personDetails);
+    if (item.group === "Мойщики и гардеробщики") row.details.support.push(personDetails);
     if (item.group === "Доставка") row.details.delivery.push(personDetails);
     if (item.group === "Бар") row.details.bar.push(personDetails);
 
     if (item.group === "Кухня") row.kitchen += shiftValue;
     if (item.group === "Зал") row.hall += shiftValue;
+    if (item.group === "Мойщики и гардеробщики") row.support += shiftValue;
     if (item.group === "Доставка") row.delivery += shiftValue;
     if (item.group === "Бар") row.bar += shiftValue;
     if (item.hasConflict) row.hasConflict = true;

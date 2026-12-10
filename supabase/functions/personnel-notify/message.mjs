@@ -8,7 +8,7 @@ export function subscriptionAssignments(value) {
   const names=new Set();
   return value.map(item=>{
     const restaurant=canonicalRestaurantName(item?.restaurant),roles=item?.roles;
-    if(!restaurant||restaurant==='Подразделение не определено'||restaurant==='Фабрика кухни'||restaurant.length>200||names.has(restaurant)||!Array.isArray(roles)||!roles.length||roles.some(role=>!roleKeys.includes(role)))throw new Error('Проверьте предприятия и разделы');
+    if(!restaurant||restaurant==='Подразделение не определено'||restaurant==='Фабрика кухни'||restaurant.length>200||names.has(restaurant)||!Array.isArray(roles)||!roles.length||roles.some(role=>!Object.hasOwn(sectionLabels,role)))throw new Error('Проверьте предприятия и разделы');
     const callCentre=restaurant==='Коминтерна 166 CALL CENTRE';
     if((roles.includes('operators')&&!callCentre)||(roles.includes('hall')&&callCentre))throw new Error('Операторы доступны для колл-центра; зал — для ресторанов');
     names.add(restaurant);return {restaurant,roles:roleKeys.filter(role=>roles.includes(role))};

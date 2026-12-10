@@ -185,7 +185,7 @@ export function buildPayroll(sourceGroups, days, sales, scope, expectedDays, ide
     const categoryShifts = Object.fromEntries(roleKeys.map(role => [
       role, canCount ? rows.reduce((sum, row) => sum + row[role], change?.byRole[role] || 0) : null,
     ]));
-    const categoryTotals = {kitchen:0,hall:0,bar:0,delivery:0,operators:0,other:0};
+    const categoryTotals = {kitchen:0,hall:0,bar:0,delivery:0,operators:0,support:0,other:0};
     for (const employee of group.employees) categoryTotals[employee.category] += employee.accrual;
     return {
       name:group.name, accrual:group.accrual, shifts, firstHalf, secondHalf:canCount ? shifts - firstHalf : null, revenue, observedRevenue, revenueDays:salesRows.length,

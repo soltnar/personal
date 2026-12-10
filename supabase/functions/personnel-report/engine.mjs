@@ -104,9 +104,10 @@ function isNonRestaurantDepartment(value) {
 function classifyRole(roleText) {
   const role = normalize(roleText);
   if (/ремонтно[ -]?техническ/.test(role)) return null;
+  if (/мойщ|мойк|гардеробщ/.test(role)) return "Мойщики и гардеробщики";
   if (/повар|шеф/.test(role)) return "Кухня";
   if (/барменедж|барбэк|барбек|бармен|сомелье/.test(role)) return "Бар";
-  if (/официант|менеджер зала|мойщ|мойк|администратор|кассир|оператор|гардеробщ|раннер|ранер|аниматор|хостес/.test(role) || /^менеджер(?:\s|[.(]|$)/.test(role)) return "Зал";
+  if (/официант|менеджер зала|администратор|кассир|оператор|раннер|ранер|аниматор|хостес/.test(role) || /^менеджер(?:\s|[.(]|$)/.test(role)) return "Зал";
   if (/логист|курьер|водител/.test(role)) return "Доставка";
   return null;
 }
@@ -250,12 +251,12 @@ function calcWorkedSeconds(events) {
 
 function workedSecondsToShift(workedSeconds) {
   if (workedSeconds <= 0) return 0;
-  return workedSeconds > 7 * 3600 ? 1 : 0.5;
+  return workedSeconds > 8 * 3600 ? 1 : 0.5;
 }
 
 
-export const roleKeys = ["kitchen","hall","delivery","bar","operators"];
-const groups = {"Кухня":"kitchen","Зал":"hall","Доставка":"delivery","Бар":"bar"};
+export const roleKeys = ["kitchen","hall","delivery","bar","operators","support"];
+const groups = {"Кухня":"kitchen","Зал":"hall","Доставка":"delivery","Бар":"bar","Мойщики и гардеробщики":"support"};
 
 export function staffRoleKey(position, restaurant) {
   const role = groups[classifyRole(position)];
@@ -266,7 +267,7 @@ export function summarizeAttendance(days, revenues, deliveryOrders = [], network
   const result = new Map();
   const get = (dateIso,restaurant) => {
     const key = dateIso+"|"+restaurant;
-    if (!result.has(key)) result.set(key,{dateIso,restaurant,kitchen:0,hall:0,delivery:0,bar:0,operators:0,total:0,revenue:null,kitchenRevenue:null,barRevenue:null,unifiedRevenue:null,kitchenRevenueSource:"kitchen",hasConflict:false,unclassified:[],deliveryRevenue:null,deliveryOrders:null,hallRevenue:null,operatorsRevenue:null,operatorsOrders:null,details:{kitchen:[],hall:[],delivery:[],bar:[],operators:[]}});
+    if (!result.has(key)) result.set(key,{dateIso,restaurant,kitchen:0,hall:0,delivery:0,bar:0,operators:0,support:0,total:0,revenue:null,kitchenRevenue:null,barRevenue:null,unifiedRevenue:null,kitchenRevenueSource:"kitchen",hasConflict:false,unclassified:[],deliveryRevenue:null,deliveryOrders:null,hallRevenue:null,operatorsRevenue:null,operatorsOrders:null,details:{kitchen:[],hall:[],delivery:[],bar:[],operators:[],support:[]}});
     return result.get(key);
   };
   for (const day of days) {
@@ -349,8 +350,8 @@ export function restrictRows(rows, grants, admin) {
     const allowedRoles=(admin?roleKeys:grants.filter(g=>g.restaurant===row.restaurant).flatMap(g=>g.roles).map(role=>callCentre&&role==="hall"?"operators":role)).filter(role=>callCentre?role!=="hall":role!=="operators");
     const copy={dateIso:row.dateIso,restaurant:row.restaurant,allowedRoles,details:{},total:0,hasConflict:false};
     for(const key of roleKeys) if(allowedRoles.includes(key)) {
-      copy[key]=row[key]; copy.total+=row[key]; copy.details[key]=row.details[key];
-      copy.hasConflict ||= row.details[key].some(p=>p.hasConflict);
+      copy[key]=row[key]??0; copy.total+=copy[key]; copy.details[key]=row.details[key]??[];
+      copy.hasConflict ||= copy.details[key].some(p=>p.hasConflict);
     }
     if(allowedRoles.includes("kitchen")) {copy.kitchenRevenue=row.kitchenRevenue;copy.kitchenRevenueSource=row.kitchenRevenueSource;}
     if(allowedRoles.includes("bar")) copy.barRevenue=row.barRevenue;
