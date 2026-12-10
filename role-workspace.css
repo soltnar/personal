@@ -216,3 +216,11 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
   #resultTable .compactSiteRow .kitchenExcessCell { width: 22%; text-align: center; }
   #resultTable .kitchenExcessCell small { display: block; font-size: 9px; white-space: normal; }
 }
+
+#resultTable.kitchenTable th { box-sizing: border-box; }
+#resultTable.kitchenTable th:first-child { width: 39%; }
+#resultTable.kitchenTable th:nth-child(2) { width: 11%; }
+#resultTable.kitchenTable th:nth-child(3) { width: 19%; }
+#resultTable.kitchenTable th:nth-child(4) { width: 15%; }
+#resultTable.kitchenTable th:nth-child(5) { width: 12%; }
+#resultTable.kitchenTable th:last-child { width: 4%; }
