@@ -70,10 +70,11 @@ function renderCompactTable(){
     const index=compactRows.indexOf(row),production=isProductionEnterprise(row),shifts=role==='all'?row.total:row[role],revenue=production?null:row[role==='all'?'revenue':roleRevenue[role]];
     const reviews=reportReviewCount(row,role),sample=role==='all'?null:row.coverage?.[role]||productivitySample(row,role);
     const warning=reviews+(sample?.missing||0),ordersPerShift=['delivery','operators'].includes(role)?deliveryOrdersPerShift(row,role):null;
-    const excessDays=role==='kitchen'?kitchenExcessDays(row):null;
+    const showStaffing=role==='kitchen';
+    const excessDays=showStaffing?staffingExcessDays(row,role):null;
     const tr=document.createElement('tr');tr.className='compactSiteRow';tr.dataset.siteIndex=String(index);
     const title=escapeHtml(row.restaurant),subtitle=`${row.dateIso?prettyDate(row.dateIso)+' · ':''}${formatShift(shifts)} смен${['delivery','operators'].includes(role)&&Number.isFinite(row[role+'Orders'])?' · '+formatMoney(row[role+'Orders'])+' заказов':''}${production?' · Производство':Number.isFinite(revenue)?' · '+formatMoney(revenue)+' ₽':''}`;
-    tr.innerHTML=`<td><button type="button" class="siteOpen" data-site-index="${index}" aria-label="Открыть ${title}"><strong>${title}</strong>${warning?`<span class="qualityDot" title="Отметки требуют проверки: ${reviews}; пропуски выручки: ${sample?.missing||0}" aria-label="Проверить: ${warning}">${warning}</span>`:''}<small>${escapeHtml(subtitle)}</small></button></td><td>${formatShift(shifts)}</td><td>${role==='support'?'—':production?'<span class="productionText">Производство</span>':Number.isFinite(revenue)?formatMoney(revenue)+' ₽':'<span class="missingText">Нет данных</span>'}</td><td class="productivityCell">${role==='all'?(reviews?`<span class="missingText">${reviews}</span>`:'—'):formatProductivity(row,role)}${['delivery','operators'].includes(role)?'<small>₽/смену</small>':''}</td>${role==='kitchen'?`<td class="kitchenExcessCell"><span class="${excessDays>0?'kitchenExcessCount':''}">${excessDays??'—'}</span><small aria-hidden="true">сверх штатки</small></td>`:''}${['delivery','operators'].includes(role)?`<td class="ordersShiftCell">${Number.isFinite(ordersPerShift)?ordersPerShift.toLocaleString('ru-RU',{maximumFractionDigits:1}):'—'}<small>зак. / смену</small></td>`:''}<td><i data-feather="chevron-right" aria-hidden="true"></i></td>`;
+    tr.innerHTML=`<td><button type="button" class="siteOpen" data-site-index="${index}" aria-label="Открыть ${title}"><strong>${title}</strong>${warning?`<span class="qualityDot" title="Отметки требуют проверки: ${reviews}; пропуски выручки: ${sample?.missing||0}" aria-label="Проверить: ${warning}">${warning}</span>`:''}<small>${escapeHtml(subtitle)}</small></button></td><td>${formatShift(shifts)}</td><td>${role==='support'?'—':production?'<span class="productionText">Производство</span>':Number.isFinite(revenue)?formatMoney(revenue)+' ₽':'<span class="missingText">Нет данных</span>'}</td><td class="productivityCell">${role==='all'?(reviews?`<span class="missingText">${reviews}</span>`:'—'):formatProductivity(row,role)}${['delivery','operators'].includes(role)?'<small>₽/смену</small>':''}</td>${showStaffing?`<td class="kitchenExcessCell"><span class="${excessDays>0?'kitchenExcessCount':''}">${excessDays??'—'}</span><small aria-hidden="true">сверх штатки</small></td>`:''}${['delivery','operators'].includes(role)?`<td class="ordersShiftCell">${Number.isFinite(ordersPerShift)?ordersPerShift.toLocaleString('ru-RU',{maximumFractionDigits:1}):'—'}<small>зак. / смену</small></td>`:''}<td><i data-feather="chevron-right" aria-hidden="true"></i></td>`;
     tableBody.append(tr);
   }
   if(!rows.length)tableBody.innerHTML=`<tr><td colspan="${heads.length}" class="initialEmpty"><strong>${compactRows.length?'Предприятия не найдены':'Откройте отчёт'}</strong><span>${compactRows.length?'Измените поиск или фильтры.':'Выберите период и нажмите «Показать».'}</span></td></tr>`;
@@ -157,22 +158,23 @@ const kitchenShiftPlan = new Map([
 ]);
 const kitchenPlanColumnByWeekday = [3, 0, 0, 0, 1, 2, 2];
 
-function plannedKitchenShifts(entry) {
+function plannedStaffingShifts(entry, role) {
   const weekday = new Date(entry.dateIso + 'T00:00:00Z').getUTCDay();
-  return kitchenShiftPlan.get(entry.restaurant)?.[kitchenPlanColumnByWeekday[weekday]];
+  if(entry.staffingNorms) return entry.staffingNorms[role]?.[(weekday+6)%7];
+  if(role==='kitchen') return kitchenShiftPlan.get(entry.restaurant)?.[kitchenPlanColumnByWeekday[weekday]];
 }
 
-function kitchenExcessDays(row) {
+function staffingExcessDays(row, role) {
   const comparable = (row.dailyRows || [row]).filter(day =>
-    Number.isFinite(day.kitchen) && Number.isFinite(plannedKitchenShifts(day)));
+    Number.isFinite(day[role]) && Number.isFinite(plannedStaffingShifts(day,role)));
   return comparable.length
-    ? new Set(comparable.filter(day => day.kitchen > plannedKitchenShifts(day)).map(day => day.dateIso)).size
+    ? new Set(comparable.filter(day => day[role] > plannedStaffingShifts(day,role)).map(day => day.dateIso)).size
     : null;
 }
 
-function kitchenShiftComparison(entry) {
-  const planned = plannedKitchenShifts(entry);
-  const actual = entry.kitchen;
+function staffingShiftComparison(entry, role) {
+  const planned = plannedStaffingShifts(entry,role);
+  const actual = entry[role];
   const excess = Number.isFinite(planned) && Number.isFinite(actual) ? actual - planned : 0;
   return `<p class="kitchenShiftComparison${excess > 0 ? ' kitchenShiftComparison--over' : ''}"><span>По штатке: <strong>${Number.isFinite(planned) ? formatShift(planned) : 'не задано'}</strong></span><span>Фактически: <strong>${formatShift(actual)}</strong></span>${excess > 0 ? `<strong>Сверх плана: +${formatShift(excess)}</strong>` : ''}</p>`;
 }
@@ -189,13 +191,14 @@ function renderRoleDetail(){
   const control=document.createElement('label');control.className='detailDayControl';control.textContent='День';const select=document.createElement('select');
   if(days.length>1){const option=document.createElement('option');option.value='';option.textContent='Весь период по дням';select.append(option);}
   for(const entry of days){const option=document.createElement('option');option.value=entry.dateIso;const calendar=reportCalendarDay(entry.dateIso);option.textContent=[prettyDate(entry.dateIso),calendar.weekday,calendar.label].filter(Boolean).join(" · ");select.append(option);}select.value=day|| (days.length===1?days[0].dateIso:'');select.onchange=()=>{detailState.day=select.value;renderRoleDetail();};control.append(select);body.append(control);
-  if(role==='kitchen'){const note=document.createElement('p');note.className='hint';note.textContent='План смен кухни по дням недели.';body.append(note);}
+  const showStaffing=['kitchen','hall','delivery'].includes(role);
+  if(showStaffing){const note=document.createElement('p');note.className='hint';note.textContent='Штатка по дням недели.';body.append(note);}
   const summary=document.createElement('div');summary.innerHTML=detailMetrics(day?days.find(entry=>entry.dateIso===day)||row:row,role);body.append(summary);
   for(const entry of days.filter(entry=>!day||entry.dateIso===day)){
     const section=document.createElement('section');section.className='staffDay';
     const calendar=reportCalendarDay(entry.dateIso);
     const badge=calendar.label ? `<span class="calendarDayBadge calendarDayBadge--${calendar.kind}"${calendar.holiday ? ` title="${escapeHtml(calendar.holiday)}"` : ''}>${calendar.label}</span>` : '';
-    section.innerHTML=`<h3 class="staffDayHeading">${prettyDate(entry.dateIso)} <small>${calendar.weekday}</small>${badge}${role==='kitchen'?'':`<small>${formatShift(entry[role])} смен</small>`}</h3>${role==='kitchen'?kitchenShiftComparison(entry):''}${days.length>1&&!day?detailMetrics(entry,role):''}`;
+    section.innerHTML=`<h3 class="staffDayHeading">${prettyDate(entry.dateIso)} <small>${calendar.weekday}</small>${badge}${showStaffing?'':`<small>${formatShift(entry[role])} смен</small>`}</h3>${showStaffing?staffingShiftComparison(entry,role):''}${days.length>1&&!day?detailMetrics(entry,role):''}`;
     const people=entry.details?.[role]||[];
     if(!people.length){const p=document.createElement('p');p.className='hint';p.textContent='Нет сотрудников в выбранном разделе.';section.append(p);}
     else{const list=document.createElement('ul');list.className='staffList';for(const person of people){const item=document.createElement('li');item.classList.toggle('needsReview',!!person.hasConflict);item.innerHTML=`<span><strong>${escapeHtml(person.person)}</strong><small class="staffPosition">${escapeHtml(person.position||'Должность не указана')}</small>${person.hasConflict?`<small>${escapeHtml(person.reviewReason||'Требует проверки')}</small>`:''}</span><span>${formatShift(person.shift)} смен.</span>`;list.append(item);}section.append(list);}

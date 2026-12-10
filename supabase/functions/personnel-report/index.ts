@@ -1,3 +1,4 @@
+import { validStaffingConfiguration } from './staffing.mjs';
 import { validatePayroll, buildPayroll } from './payroll.mjs';
 import { summarizeAttendance, restrictRows, roleKeys } from './engine.mjs';
 import { readHistoryMetrics, readPayrollDelivery } from './history.mjs';
@@ -73,6 +74,35 @@ Deno.serve(async(req)=>{
       email=String(user.email||'').trim().toLowerCase();admin=email===OWNER;
     }
     const url=new URL(req.url),resource=url.searchParams.get('resource');
+    if(resource==='staffing'){
+      if(!admin) return json({error:'Только владелец может редактировать штатку'},403);
+      if(req.method==='GET'){
+        const [record]=await db('personnel_staffing?id=eq.network&select=configuration,updated_at');
+        return json({configuration:record?.configuration??null,version:record?.updated_at??null});
+      }
+      if(req.method!=='POST') return json({error:'Метод не поддерживается'},405);
+      const {configuration,version}=await req.json();
+      if(!validStaffingConfiguration(configuration)||(version!==null&&typeof version!=='string'))
+        return json({error:'Проверьте нормы и настройки расчёта'},400);
+      const [current]=await db('personnel_staffing?id=eq.network&select=configuration,updated_at');
+      if((current?.updated_at??null)!==version) return json({error:'Штатка уже обновлена. Загрузите свежую версию перед сохранением.'},409);
+      if(current){
+        const existing=current.configuration.kitchen.sites;
+        for(const name of new Set([...Object.keys(existing),...Object.keys(configuration.kitchen.sites)])){
+          const norms=Object.hasOwn(existing,name)?existing[name].norms:Array(7).fill(null);
+          if(Object.hasOwn(configuration.kitchen.sites,name)) configuration.kitchen.sites[name].norms=norms;
+          else configuration.kitchen.sites[name]=existing[name];
+        }
+      }
+      const updated_at=new Date().toISOString();
+      const path=version===null?'personnel_staffing?on_conflict=id':
+        `personnel_staffing?id=eq.network&updated_at=eq.${encodeURIComponent(version)}`;
+      const records=await db(path,{method:version===null?'POST':'PATCH',
+          headers:{Prefer:'return=representation,resolution=ignore-duplicates'},
+          body:JSON.stringify({id:'network',configuration,updated_at})});
+      if(!records.length) return json({error:'Штатка уже обновлена. Загрузите свежую версию перед сохранением.'},409);
+      return json({configuration,version:updated_at});
+    }
     if(resource==='payroll'){
       const identity=saby ? `saby:${saby.subject}` : `google:${email}`;
       let scope=['*'];
@@ -160,6 +190,18 @@ Deno.serve(async(req)=>{
     const summary=summarizeAttendance(days,sales,deliveryMetrics,network,deliveryCompleteDates);
     for(const row of summary)if(deliveryCompleteDates.includes(row.dateIso)&&row.deliveryOrders===null){row.deliveryOrders=0;row.deliveryRevenue=0;}
     const rows=restrictRows(summary,grants,admin);
+    let staffingConfiguration=null;
+    try{
+      const [record]=await db('personnel_staffing?id=eq.network&select=configuration');
+      staffingConfiguration=record?.configuration??null;
+    }catch(error){console.error('Staffing configuration unavailable',error);}
+    if(staffingConfiguration){
+      for(const row of rows){
+        row.staffingNorms=Object.fromEntries(['kitchen','hall','delivery']
+          .filter(role=>row.allowedRoles.includes(role))
+          .map(role=>[role,staffingConfiguration[role]?.sites?.[row.restaurant]?.norms??null]));
+      }
+    }
     return json({rows,admin,email,deliveryError,generatedAt:new Date().toISOString(),from,to});
   }catch(error){console.error(error);return json({error:'Не удалось получить отчёт. Повторите попытку.'},500);}
 });

@@ -2,6 +2,7 @@
 const workspaceViews = {
   overview: ['Обзор', 'ПОКАЗАТЕЛИ СЕТИ', 'Смены, выручка и выработка — всё главное за выбранный период.'],
   enterprises: ['По предприятиям', 'ДЕТАЛЬНЫЙ ОТЧЁТ', 'Выручка, смены и выработка по предприятиям.'],
+  staffing: ['Штатка', 'УПРАВЛЕНИЕ', 'Планируйте смены, выработку и штат по предприятиям.'],
   payroll: ['ФОТ и смены', 'НАЧИСЛЕНИЯ', 'Сравните начисления, смены и выручку за выбранный месяц.'],
   quality: ['Проверка данных', 'ПОЛНОТА И КАЧЕСТВО', 'Найдите пропуски и неоднозначные отметки, прежде чем делать выводы.'],
   settings: ['Настройки', 'ДАННЫЕ И ПРИЛОЖЕНИЕ', 'Синхронизация проходной, правила расчёта и установка приложения.'],
@@ -21,7 +22,7 @@ function setWorkspaceMenu(open) {
 }
 function showWorkspace(view, focus = false) {
   if(!Object.hasOwn(workspaceViews, view)) view = 'overview';
-  if(view === 'users' && !workspaceIsOwner()) view = 'account';
+  if(['users','staffing'].includes(view) && !workspaceIsOwner()) view = 'account';
   const [title, eyebrow, description] = workspaceViews[view];
   document.querySelectorAll('[data-pages]').forEach(el => {
     const permitted = (!el.hasAttribute('data-admin-only') || workspaceIsOwner()) &&
@@ -42,6 +43,9 @@ function showWorkspace(view, focus = false) {
   document.getElementById('syncFrom').value=sabyFromInput.value;
   document.getElementById('syncTo').value=sabyToInput.value;
   document.querySelectorAll('[data-mobile-view]').forEach(link=>{if(link.dataset.mobileView===view)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+  const staffingNav=document.getElementById('staffingNav');
+  if(staffingNav) staffingNav.hidden=!workspaceIsOwner();
+  if(view==='staffing'&&typeof openStaffing==='function')openStaffing();
   if(view==='payroll'&&typeof loadPayroll==='function')loadPayroll();
   if(view==='users'&&workspaceIsOwner()&&typeof ensureAccessLoaded==='function')ensureAccessLoaded();
   if(typeof syncCompactToolbar==='function')syncCompactToolbar();
