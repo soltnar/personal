@@ -183,3 +183,21 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 @media(max-width:600px){
   .payrollSites>tbody>tr:not(.payrollDisclosure)>td:last-child{white-space:normal;overflow-wrap:anywhere}
 }
+
+
+.kitchenShiftComparison {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  margin: .5rem 0;
+  padding: .55rem .75rem;
+  border-radius: .5rem;
+  background: #edf3f5;
+  color: #263d49;
+  font-variant-numeric: tabular-nums;
+}
+
+.kitchenShiftComparison--over {
+  background: #fff0e7;
+  color: #8b3118;
+}

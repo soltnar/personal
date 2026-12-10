@@ -133,6 +133,36 @@ function reportCalendarDay(iso) {
   };
 }
 
+// Staffing sheet columns: Monday–Wednesday, Thursday, Friday–Saturday, Sunday.
+const kitchenShiftPlan = new Map([
+  ['Ленина, 36 Самурай', [12, 12, 14, 14]],
+  ['Волжская, 13 Самурай', [12, 12, 14, 14]],
+  ['Парк Швейцария Самурай', [4.5, 4.5, 6, 6]],
+  ['Моторный, 2/1 доставка Самурай', [8, 8, 14, 12]],
+  ['Коминтерна, 115 Самурай', [6, 6, 8, 8]],
+  ['Веденяпина, 1А Самурай', [6, 6, 8, 7]],
+  ['Б. Покровская, 59 Самурай', [6, 6, 7, 6]],
+  ['Верхне-Печерская, 14Б Самурай', [6, 6, 10, 8]],
+  ['Коминтерна 166 CALL CENTRE', [6, 6, 10, 8]],
+  ['Б. Покровская, 63 Самурай', [4, 4, 5, 4]],
+  ['Октября, 2 Самурай', [4, 4, 5, 5]],
+  ['Белинского, 61 Самурай', [8, 8, 10, 8]],
+  ['Кварц, Гагарина, 224А', [5, 5, 7, 6]],
+  ['Ленина, 64 Ударник', [6, 6, 8, 6]],
+  ['Циолковского, 19А Самурай', [8, 8, 10, 9]],
+  ['Белинского, 61 Рибс', [7, 7, 9, 8]],
+  ['Октябрьская, 1 Винедо', [3, 3, 3, 3]],
+]);
+const kitchenPlanColumnByWeekday = [3, 0, 0, 0, 1, 2, 2];
+
+function kitchenShiftComparison(entry) {
+  const weekday = new Date(entry.dateIso + 'T00:00:00Z').getUTCDay();
+  const planned = kitchenShiftPlan.get(entry.restaurant)?.[kitchenPlanColumnByWeekday[weekday]];
+  const actual = entry.kitchen;
+  const excess = Number.isFinite(planned) && Number.isFinite(actual) ? actual - planned : 0;
+  return `<p class="kitchenShiftComparison${excess > 0 ? ' kitchenShiftComparison--over' : ''}"><span>По штатке: <strong>${Number.isFinite(planned) ? formatShift(planned) : 'не задано'}</strong></span><span>Фактически: <strong>${formatShift(actual)}</strong></span>${excess > 0 ? `<strong>Сверх плана: +${formatShift(excess)}</strong>` : ''}</p>`;
+}
+
 function renderRoleDetail(){
   if(!detailState)return;
   const {row,role,day}=detailState,days=(row.dailyRows||[row]).slice().sort((a,b)=>a.dateIso.localeCompare(b.dateIso));
@@ -145,12 +175,13 @@ function renderRoleDetail(){
   const control=document.createElement('label');control.className='detailDayControl';control.textContent='День';const select=document.createElement('select');
   if(days.length>1){const option=document.createElement('option');option.value='';option.textContent='Весь период по дням';select.append(option);}
   for(const entry of days){const option=document.createElement('option');option.value=entry.dateIso;const calendar=reportCalendarDay(entry.dateIso);option.textContent=[prettyDate(entry.dateIso),calendar.weekday,calendar.label].filter(Boolean).join(" · ");select.append(option);}select.value=day|| (days.length===1?days[0].dateIso:'');select.onchange=()=>{detailState.day=select.value;renderRoleDetail();};control.append(select);body.append(control);
+  if(role==='kitchen'){const note=document.createElement('p');note.className='hint';note.textContent='План смен кухни по дням недели.';body.append(note);}
   const summary=document.createElement('div');summary.innerHTML=detailMetrics(day?days.find(entry=>entry.dateIso===day)||row:row,role);body.append(summary);
   for(const entry of days.filter(entry=>!day||entry.dateIso===day)){
     const section=document.createElement('section');section.className='staffDay';
     const calendar=reportCalendarDay(entry.dateIso);
     const badge=calendar.label ? `<span class="calendarDayBadge calendarDayBadge--${calendar.kind}"${calendar.holiday ? ` title="${escapeHtml(calendar.holiday)}"` : ''}>${calendar.label}</span>` : '';
-    section.innerHTML=`<h3 class="staffDayHeading">${prettyDate(entry.dateIso)} <small>${calendar.weekday}</small>${badge}<small>${formatShift(entry[role])} смен</small></h3>${days.length>1&&!day?detailMetrics(entry,role):''}`;
+    section.innerHTML=`<h3 class="staffDayHeading">${prettyDate(entry.dateIso)} <small>${calendar.weekday}</small>${badge}${role==='kitchen'?'':`<small>${formatShift(entry[role])} смен</small>`}</h3>${role==='kitchen'?kitchenShiftComparison(entry):''}${days.length>1&&!day?detailMetrics(entry,role):''}`;
     const people=entry.details?.[role]||[];
     if(!people.length){const p=document.createElement('p');p.className='hint';p.textContent='Нет сотрудников в выбранном разделе.';section.append(p);}
     else{const list=document.createElement('ul');list.className='staffList';for(const person of people){const item=document.createElement('li');item.classList.toggle('needsReview',!!person.hasConflict);item.innerHTML=`<span><strong>${escapeHtml(person.person)}</strong><small class="staffPosition">${escapeHtml(person.position||'Должность не указана')}</small>${person.hasConflict?`<small>${escapeHtml(person.reviewReason||'Требует проверки')}</small>`:''}</span><span>${formatShift(person.shift)} смен.</span>`;list.append(item);}section.append(list);}
