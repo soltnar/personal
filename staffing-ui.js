@@ -1,6 +1,6 @@
 const staffingElement = id => document.getElementById(id);
 const staffingBlankSite = () => ({minimum:null,dailyMinimums:Array(7).fill(null),norms:Array(7).fill(null)});
-const staffingState = {configuration:null, version:null, rows:[], dates:[], owner:null, pending:null};
+const staffingState = {role:"kitchen",configuration:null, version:null, rows:[], dates:[], owner:null, pending:null};
 
 function initialStaffingConfiguration() {
   const sites = {};
@@ -16,7 +16,7 @@ function initialStaffingConfiguration() {
 }
 
 function staffingSelection() {
-  const role=staffingElement('staffingRole').value;
+  const role=staffingState.role;
   const site=staffingElement('staffingSite').value;
   const settings=staffingState.configuration[role];
   return {role,site,settings,limits:settings.sites[site] ?? staffingBlankSite()};
@@ -26,6 +26,7 @@ function staffingInput(parent, label, value, options, change, showLabel=true) {
   const wrapper=document.createElement('label');
   if(showLabel) wrapper.textContent=label;
   const input=document.createElement('input');
+  if(!showLabel) input.placeholder='—';
   input.type='number';
   input.value=value ?? '';
   Object.assign(input,options);
@@ -33,6 +34,7 @@ function staffingInput(parent, label, value, options, change, showLabel=true) {
   input.addEventListener('input',()=>{
     if(!input.validity.valid) return;
     change(input.value===''?null:input.valueAsNumber);
+    staffingElement('staffingSaveStatus').textContent='Есть несохранённые изменения';
     renderStaffingResults();
   });
   wrapper.append(input);
@@ -68,32 +70,56 @@ function renderStaffing() {
     head.scope='row';
     head.textContent=day;
     row.append(head);
-    const normCell=row.insertCell();
-    if(staffingElement('staffingRole').value==='kitchen') normCell.textContent=limits.norms[i]?.toLocaleString('ru-RU')??'—';
+    const normCell=staffingCell(row,'Норма');
+    if(staffingState.role==='kitchen') normCell.textContent=limits.norms[i]?.toLocaleString('ru-RU')??'—';
     else staffingInput(normCell,day+' норма',limits.norms[i],options,value=>edit(record=>{record.norms[i]=value;}),false);
-    staffingInput(row.insertCell(),day+' минимум',limits.dailyMinimums[i],options,value=>edit(record=>{record.dailyMinimums[i]=value;}),false);
-    for(let j=0;j<4;j++) row.insertCell();
+    staffingInput(staffingCell(row,'Минимум'),day+' минимум',limits.dailyMinimums[i],options,value=>edit(record=>{record.dailyMinimums[i]=value;}),false);
+    for(const title of ['Факт, в среднем','Прогноз, ₽','Рекомендация','₽/смену']) staffingCell(row,title);
   }
   renderStaffingResults();
 }
 
+function staffingCell(row,label) {
+  const cell=row.insertCell();
+  cell.dataset.label=label;
+  return cell;
+}
+
 function renderStaffingResults() {
+  if(!staffingState.configuration) return;
   const {role,site,settings,limits}=staffingSelection();
   const rows=staffingState.rows.filter(row=>row.restaurant===site);
   const week=calculateStaffingWeek(rows,staffingState.dates,role,settings,limits);
-  const format=value=>value===null?'—':value.toLocaleString('ru-RU',{maximumFractionDigits:1});
+  const format=(value,digits=1)=>value===null?'—':value.toLocaleString('ru-RU',{maximumFractionDigits:digits});
   for(const [i,row] of [...staffingElement('staffingDays').rows].entries()){
     const day=week[i];
     const values=[day.average,day.revenue,day.shifts,day.productivity];
-    values.forEach((value,j)=>{row.cells[j+3].textContent=format(value);});
+    values.forEach((value,j)=>{row.cells[j+3].textContent=format(value,j===1||j===3?0:1);});
     row.cells[4].title=day.samples ? 'Дней с выручкой: '+day.samples : 'Нет выручки';
     row.cells[6].classList.toggle('staffingBelowTarget',day.productivity!==null&&settings.lower!==null&&day.productivity<settings.lower);
   }
   const selectedMonth=staffingElement('staffingMonth').value;
   const month=calculateStaffingMonth(week,selectedMonth,settings.shiftsPerPerson);
-  staffingElement('staffingMonthTotal').textContent=month
-    ? `На месяц: ${format(month.shifts)} смен · штат ${month.people} чел. · ${format(month.average)} смен на человека`
-    : 'Для расчёта штата нужны выручка по каждому дню недели, верхняя цель и месяц.';
+  const total=staffingElement('staffingMonthTotal');
+  total.replaceChildren();
+  if(month){
+    const cards=document.createElement('dl');
+    cards.className='staffingTotals';
+    for(const [label,value] of [
+      ['Расчётный штат',month.people+' чел.'],
+      ['Смены за месяц',format(month.shifts)],
+      ['Смены на человека',format(month.average)],
+    ]){
+      const card=document.createElement('div'), term=document.createElement('dt'), result=document.createElement('dd');
+      term.textContent=label;
+      result.textContent=value;
+      card.append(term,result);
+      cards.append(card);
+    }
+    total.append(cards);
+  }else{
+    total.textContent='Для расчёта нужны выручка по всем дням недели, верхняя цель и месяц.';
+  }
   const overview=staffingElement('staffingOverview');
   overview.replaceChildren();
   const bySite=new Map();
@@ -106,9 +132,23 @@ function renderStaffingResults() {
     const siteMonth=calculateStaffingMonth(siteWeek,selectedMonth,settings.shiftsPerPerson);
     const revenue=siteWeek.every(day=>day.revenue!==null)?siteWeek.reduce((sum,day)=>sum+day.revenue,0):null;
     const row=overview.insertRow();
-    row.insertCell().textContent=option.textContent;
-    for(const value of [...siteWeek.map(day=>day.shifts),revenue,siteMonth?.shifts??null,siteMonth?.people??null])
-      row.insertCell().textContent=format(value);
+    const title=document.createElement('th');
+    title.scope='row';
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='staffingSiteLink';
+    button.textContent=option.textContent;
+    button.onclick=()=>{
+      const siteField=staffingElement('staffingSite');
+      siteField.value=option.value;
+      renderStaffing();
+      siteField.focus();
+    };
+    title.append(button);
+    row.append(title);
+    const labels=[...staffingWeekdays,'Прогноз за неделю, ₽','Смены за месяц','Штат, чел.'];
+    const values=[...siteWeek.map(day=>day.shifts),revenue,siteMonth?.shifts??null,siteMonth?.people??null];
+    values.forEach((value,i)=>{staffingCell(row,labels[i]).textContent=format(value,i===7?0:1);});
   }
 }
 
@@ -174,12 +214,17 @@ function clearStaffing() {
 }
 
 staffingElement('staffingLoad').onclick=loadStaffingHistory;
-staffingElement('staffingRole').onchange=renderStaffing;
+const staffingRoleButtons=[...document.querySelectorAll('[data-staffing-role]')];
+for(const button of staffingRoleButtons) button.onclick=()=>{
+  staffingState.role=button.dataset.staffingRole;
+  for(const tab of staffingRoleButtons) tab.setAttribute('aria-pressed',String(tab===button));
+  if(staffingState.configuration) renderStaffing();
+};
 staffingElement('staffingSite').onchange=renderStaffing;
 staffingElement('staffingMonth').onchange=renderStaffingResults;
 staffingElement('staffingForm').onsubmit=async event=>{
   event.preventDefault();
-  const button=staffingElement('staffingSave'),status=staffingElement('staffingStatus');
+  const button=staffingElement('staffingSave'),status=staffingElement('staffingSaveStatus');
   if(!workspaceIsOwner()) return;
   const owner=staffingState.owner;
   button.disabled=true;

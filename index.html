@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="personnel-icon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="personnel-icon-180.png" />
   <link rel="stylesheet" href="styles.css?v=5.0.29" />
-  <link rel="stylesheet" href="role-workspace.css?v=5.0.53" />
+  <link rel="stylesheet" href="role-workspace.css?v=5.0.54" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0/dist/umd/supabase.js"></script>
 </head>
@@ -26,7 +26,7 @@
       <a href="#overview" data-view="overview"><span aria-hidden="true">◫</span>Обзор</a>
       <a href="#enterprises" data-view="enterprises"><span aria-hidden="true">▤</span>По предприятиям</a>
       <a href="#payroll" data-view="payroll" id="payrollNav" hidden><span aria-hidden="true">₽</span>ФОТ и смены</a>
-      <a href="#staffing" data-view="staffing" id="staffingNav" hidden>Штатка</a>
+      <a href="#staffing" data-view="staffing" id="staffingNav" hidden><span aria-hidden="true">▤</span>Штатка</a>
       <a href="#quality" data-view="quality"><span aria-hidden="true">◎</span>Проверка данных<span id="qualityBadge" class="navBadge" hidden></span></a>
       <p class="navCaption">УПРАВЛЕНИЕ</p>
       <a href="#settings" data-view="settings"><span aria-hidden="true">⚙</span>Настройки</a>
@@ -192,23 +192,39 @@
       <div class="overviewLinks"><a href="#enterprises">Смотреть по предприятиям <span aria-hidden="true">→</span></a><a href="#quality">Проверить полноту данных <span aria-hidden="true">→</span></a></div>
     </section>
     <section id="staffingPanel" class="panel resultsPanel" data-pages="staffing" data-admin-only hidden>
-      <div class="staffingControls">
-        <label>Категория <select id="staffingRole"><option value="kitchen">Кухня</option><option value="hall">Зал</option><option value="delivery">Доставка</option></select></label>
+      <div class="staffingRoles" role="group" aria-label="Категория">
+        <button type="button" data-staffing-role="kitchen" aria-pressed="true">Кухня</button>
+        <button type="button" data-staffing-role="hall" aria-pressed="false">Зал</button>
+        <button type="button" data-staffing-role="delivery" aria-pressed="false">Доставка</button>
+      </div>
+      <div class="staffingControls staffingFilters">
         <label>Предприятие <select id="staffingSite"></select></label>
         <label>Месяц расчёта <input id="staffingMonth" type="month"></label>
-        <label>Последняя дата истории <input id="staffingHistoryEnd" type="date"></label>
-        <button id="staffingLoad" type="button">Загрузить 8 недель</button>
       </div>
+      <details class="staffingDetails">
+        <summary>Период истории</summary>
+        <div class="staffingControls">
+          <label>Конец 8-недельного периода <input id="staffingHistoryEnd" type="date"></label>
+          <button id="staffingLoad" type="button">Обновить историю</button>
+        </div>
+      </details>
       <p id="staffingStatus" role="status"></p>
       <form id="staffingForm" hidden>
-        <fieldset><legend>Настройки категории</legend><div id="staffingSettings" class="staffingControls"></div></fieldset>
-        <fieldset><legend>Нормы и минимумы предприятия</legend>
+        <section class="staffingSection">
+          <h2>Итог за месяц</h2>
+          <div id="staffingMonthTotal" aria-live="polite"></div>
+        </section>
+        <details class="staffingDetails">
+          <summary>Настройки расчёта для категории</summary>
+          <div id="staffingSettings" class="staffingControls"></div>
+        </details>
+        <section class="staffingSection">
+          <h2>Смены по дням недели</h2>
           <div id="staffingMinimum" class="staffingControls"></div>
-          <p class="hint">Норма используется в отчёте для сравнения с фактом. Дневной минимум имеет приоритет над общим при расчёте рекомендаций.</p>
-          <div class="staffingTableWrap"><table class="staffingTable"><thead><tr><th scope="col">День</th><th scope="col">Норма</th><th scope="col">Мин. смен</th><th scope="col">Факт, смен</th><th scope="col">Прогноз, ₽</th><th scope="col">Рекомендация, смен</th><th scope="col">₽/смену</th></tr></thead><tbody id="staffingDays"></tbody></table></div>
-          <p id="staffingMonthTotal" aria-live="polite"></p>
-        </fieldset>
-        <button id="staffingSave" type="submit">Сохранить штатку</button>
+          <p class="hint">Норма нужна для сравнения в отчёте. Оставьте минимум на день пустым, чтобы применить общий минимум.</p>
+          <div class="staffingTableWrap"><table class="staffingTable"><thead><tr><th scope="col">День</th><th scope="col">Норма</th><th scope="col">Мин. смен</th><th scope="col">Факт, в среднем</th><th scope="col">Прогноз, ₽</th><th scope="col">Рекомендация</th><th scope="col">₽/смену</th></tr></thead><tbody id="staffingDays"></tbody></table></div>
+        </section>
+        <div class="staffingActions"><button id="staffingSave" type="submit">Сохранить настройки</button><span id="staffingSaveStatus" role="status"></span></div>
         <h2>План по предприятиям</h2>
         <div class="staffingTableWrap"><table class="staffingTable"><thead><tr><th scope="col">Предприятие</th><th scope="col">Пн</th><th scope="col">Вт</th><th scope="col">Ср</th><th scope="col">Чт</th><th scope="col">Пт</th><th scope="col">Сб</th><th scope="col">Вс</th><th scope="col">Выручка за неделю, ₽</th><th scope="col">Смен за месяц</th><th scope="col">Штат, чел.</th></tr></thead><tbody id="staffingOverview"></tbody></table></div>
       </form>
@@ -263,8 +279,8 @@
   <script src="access-ui.js?v=5.0.29"></script>
   <script src="telegram-ui.js?v=5.0.29"></script>
   <script src="vendor/feather.min.js"></script>
-  <script src="role-workspace.js?v=5.0.53"></script>
+  <script src="role-workspace.js?v=5.0.54"></script>
   <script src="staffing-model.js?v=1"></script>
-  <script src="staffing-ui.js?v=1"></script>
+  <script src="staffing-ui.js?v=2"></script>
 </body>
 </html>

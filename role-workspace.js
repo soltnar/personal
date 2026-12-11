@@ -230,7 +230,7 @@ document.getElementById('reportMore').addEventListener('toggle',()=>{reloadRepor
 document.addEventListener('click',event=>{for(const id of ['periodPicker','reportMore']){const details=document.getElementById(id);if(!details.contains(event.target))details.open=false;}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')for(const id of ['periodPicker','reportMore'])document.getElementById(id).open=false;});
 // Replace legacy text-symbol icons with the same supplied icon family throughout.
-const navIcons={overview:'bar-chart-2',enterprises:'map-pin',quality:'check-square',settings:'settings',users:'users'};
+const navIcons={overview:'bar-chart-2',enterprises:'map-pin',quality:'check-square',staffing:'calendar',settings:'settings',users:'users'};
 for(const [view,icon] of Object.entries(navIcons)){const span=document.querySelector(`.sidebarNav [data-view="${view}"]>span`);if(span){span.replaceChildren();const i=document.createElement('i');i.dataset.feather=icon;span.append(i);}}
 document.querySelector('.brandMark').innerHTML='<img src="personnel-icon-192.png" alt="">';
 document.getElementById('menuToggle').innerHTML='<i data-feather="menu" aria-hidden="true"></i>';
