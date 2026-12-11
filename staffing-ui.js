@@ -70,9 +70,7 @@ function renderStaffing() {
     head.scope='row';
     head.textContent=day;
     row.append(head);
-    const normCell=staffingCell(row,'Норма');
-    if(staffingState.role==='kitchen') normCell.textContent=limits.norms[i]?.toLocaleString('ru-RU')??'—';
-    else staffingInput(normCell,day+' норма',limits.norms[i],options,value=>edit(record=>{record.norms[i]=value;}),false);
+    staffingInput(staffingCell(row,'Норма'),day+' норма',limits.norms[i],options,value=>edit(record=>{record.norms[i]=value;}),false);
     staffingInput(staffingCell(row,'Минимум'),day+' минимум',limits.dailyMinimums[i],options,value=>edit(record=>{record.dailyMinimums[i]=value;}),false);
     for(const title of ['Факт, в среднем','Прогноз, ₽','Рекомендация','₽/смену']) staffingCell(row,title);
   }

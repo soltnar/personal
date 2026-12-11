@@ -86,14 +86,6 @@ Deno.serve(async(req)=>{
         return json({error:'Проверьте нормы и настройки расчёта'},400);
       const [current]=await db('personnel_staffing?id=eq.network&select=configuration,updated_at');
       if((current?.updated_at??null)!==version) return json({error:'Штатка уже обновлена. Загрузите свежую версию перед сохранением.'},409);
-      if(current){
-        const existing=current.configuration.kitchen.sites;
-        for(const name of new Set([...Object.keys(existing),...Object.keys(configuration.kitchen.sites)])){
-          const norms=Object.hasOwn(existing,name)?existing[name].norms:Array(7).fill(null);
-          if(Object.hasOwn(configuration.kitchen.sites,name)) configuration.kitchen.sites[name].norms=norms;
-          else configuration.kitchen.sites[name]=existing[name];
-        }
-      }
       const updated_at=new Date().toISOString();
       const path=version===null?'personnel_staffing?on_conflict=id':
         `personnel_staffing?id=eq.network&updated_at=eq.${encodeURIComponent(version)}`;
