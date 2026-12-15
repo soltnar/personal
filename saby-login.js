@@ -42,6 +42,23 @@ function renderSabyVenues(){
   updateSabyGrantSelection();
 }
 
+let sabyUsersBySubject = new Map();
+
+async function completeSabyAdminChange(user, hasAssignment, status, message) {
+  let result = message;
+  if (user?.enabled && !user.staff_employee_id && user.subject.startsWith('presto:') && hasAssignment) {
+    status.textContent = 'Проверяем кадровый справочник СБИС…';
+    try {
+      await sabyAuthRequest('admin', {operation:'bindStaff', subject:user.subject}, true);
+      result += ' Карточка привязана. Сотрудник может войти через СБИС.';
+    } catch (error) {
+      result += ` Автоматическая привязка не завершилась. ${error.message}`;
+    }
+  }
+  await reloadSabyUsers();
+  status.textContent = result;
+}
+
 function sabyBindingControl(user, status) {
   if (user.staff_employee_id) {
     const label = document.createElement('span');
@@ -51,7 +68,7 @@ function sabyBindingControl(user, status) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'secondaryBtn';
-  button.textContent = 'Привязать карточку СБИС';
+  button.textContent = 'Проверить карточку СБИС';
   button.disabled = !user.enabled;
   button.onclick = async () => {
     button.disabled = true;
@@ -73,6 +90,8 @@ async function reloadSabyUsers(){
   try{
     const data=await sabyAuthRequest('admin',null,true);const users=document.getElementById('sabyUserList'),select=document.getElementById('sabyAccessUser');const previousUser=select.value;users.replaceChildren();select.replaceChildren();
     document.getElementById('sabyClientId').value=data.config[0]?.client_id||'';
+    sabyUsersBySubject = new Map(data.users.map(user=>[user.subject,user]));
+    const subjectsWithGrants = new Set(data.grants.map(grant=>grant.subject));
     const accounts = new Map();
     for (const user of data.users) {
       const account = document.createElement('div');
@@ -84,10 +103,13 @@ async function reloadSabyUsers(){
       button.className = 'secondaryBtn';
       button.textContent = user.enabled ? 'Заблокировать' : 'Разрешить вход';
       button.onclick = async () => {
+        button.disabled = true;
+        const enabled = !user.enabled;
         try {
-          await sabyAuthRequest('admin', {operation:'enable', subject:user.subject, enabled:!user.enabled}, true);
-          await reloadSabyUsers();
+          await sabyAuthRequest('admin', {operation:'enable', subject:user.subject, enabled}, true);
+          await completeSabyAdminChange({...user,enabled}, subjectsWithGrants.has(user.subject), status, enabled?'Вход разрешён.':'Вход заблокирован.');
         } catch (error) { status.textContent = error.message; }
+        finally { button.disabled = false; }
       };
       header.append(identity, button);
       if (user.subject.startsWith('presto:')) header.append(sabyBindingControl(user,status));
@@ -147,8 +169,7 @@ sabyGrantForm.onsubmit=async(event)=>{
   button.disabled=true;
   try{
     await sabyAuthRequest('admin',{operation:'grantBatch',subject,grants},true);
-    await reloadSabyUsers();
-    status.textContent=`Права сохранены. Предприятий: ${grants.length}.`;
+    await completeSabyAdminChange(sabyUsersBySubject.get(subject), true, status, `Права сохранены. Предприятий: ${grants.length}.`);
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
 };
