@@ -73,8 +73,51 @@ async function reloadSabyUsers(){
   try{
     const data=await sabyAuthRequest('admin',null,true);const users=document.getElementById('sabyUserList'),select=document.getElementById('sabyAccessUser');const previousUser=select.value;users.replaceChildren();select.replaceChildren();
     document.getElementById('sabyClientId').value=data.config[0]?.client_id||'';
-    for(const user of data.users){const item=document.createElement('div');item.className='grantRow';const text=document.createElement('span');text.textContent=`${user.display_name}${user.login?' · '+user.login:''} · ID ${user.subject} · ${user.enabled?'вход разрешён':'ожидает разрешения'}`;const button=document.createElement('button');button.className='secondaryBtn';button.textContent=user.enabled?'Заблокировать':'Разрешить вход';button.onclick=async()=>{try{await sabyAuthRequest('admin',{operation:'enable',subject:user.subject,enabled:!user.enabled},true);await reloadSabyUsers();}catch(e){status.textContent=e.message;}};item.append(text,button);if(user.subject.startsWith('presto:'))item.append(sabyBindingControl(user,status));users.append(item);const option=document.createElement('option');option.value=user.subject;option.textContent=`${user.display_name}${user.login?' ('+user.login+')':''}`;select.append(option);}
-    for(const grant of data.grants){const item=document.createElement('div');item.className='grantRow';const text=document.createElement('span');const user=data.users.find(u=>u.subject===grant.subject);text.textContent=`${user?.display_name||grant.subject} · ${grant.restaurant} · ${grant.roles.map(r=>roleLabels[r]).join(', ')}`;const remove=document.createElement('button');remove.className='textBtn';remove.textContent='Отозвать доступ к точке';remove.onclick=async()=>{try{await sabyAuthRequest('admin',{operation:'grant',...grant,roles:[]},true);await reloadSabyUsers();}catch(e){status.textContent=e.message;}};item.append(text,remove);users.append(item);}
+    const accounts = new Map();
+    for (const user of data.users) {
+      const account = document.createElement('div');
+      const header = document.createElement('div');
+      header.className = 'grantRow';
+      const identity = document.createElement('span');
+      identity.textContent = `${user.display_name}${user.login?' · '+user.login:''} · ID ${user.subject} · ${user.enabled?'вход разрешён':'ожидает разрешения'}`;
+      const button = document.createElement('button');
+      button.className = 'secondaryBtn';
+      button.textContent = user.enabled ? 'Заблокировать' : 'Разрешить вход';
+      button.onclick = async () => {
+        try {
+          await sabyAuthRequest('admin', {operation:'enable', subject:user.subject, enabled:!user.enabled}, true);
+          await reloadSabyUsers();
+        } catch (error) { status.textContent = error.message; }
+      };
+      header.append(identity, button);
+      if (user.subject.startsWith('presto:')) header.append(sabyBindingControl(user,status));
+      account.append(header);
+      users.append(account);
+      accounts.set(user.subject,account);
+
+      const option = document.createElement('option');
+      option.value = user.subject;
+      option.textContent = `${user.display_name}${user.login?' ('+user.login+')':''}`;
+      select.append(option);
+    }
+    for (const grant of data.grants) {
+      const account = accounts.get(grant.subject);
+      const item = document.createElement('div');
+      item.className = account ? 'googleGrant' : 'grantRow';
+      const description = document.createElement('span');
+      description.textContent = `${account?'':grant.subject+' · '}${grant.restaurant} · ${grant.roles.map(role=>roleLabels[role]).join(', ')}`;
+      const remove = document.createElement('button');
+      remove.className = 'textBtn';
+      remove.textContent = 'Отозвать доступ к точке';
+      remove.onclick = async () => {
+        try {
+          await sabyAuthRequest('admin', {operation:'grant', ...grant, roles:[]}, true);
+          await reloadSabyUsers();
+        } catch (error) { status.textContent = error.message; }
+      };
+      item.append(description,remove);
+      (account || users).append(item);
+    }
     if(data.users.some(user=>user.subject===previousUser))select.value=previousUser;
     renderSabyVenues();
     status.textContent=data.config.length?'Параметры Saby сохранены. Адрес возврата указан ниже.':'Сначала настройте интерактивное приложение Saby.';
