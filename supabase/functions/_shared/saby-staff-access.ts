@@ -3,6 +3,11 @@ import { request as httpsRequest } from 'node:https';
 import { sabyFullName } from './saby-oauth.ts';
 
 const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+function staffVenueKey(restaurant: string) {
+  const name = normalize(restaurant);
+  return name === 'гагарина, 35д самурай' ? 'парк швейцария самурай' : name;
+}
+
 const moscowDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
 
 function staffDate(value: unknown) {
@@ -83,6 +88,7 @@ async function staffRpc(token: string, method: string, params: object) {
 export async function findSabyStaffBinding(name: string, restaurants: string[]) {
   const token = await staffToken();
   if (!token) throw new Error('Не удалось подключиться к кадровому справочнику СБИС.');
+  const assignedVenues = new Set(restaurants.map(staffVenueKey));
   const matches = new Set<string>();
   const pageSize = 100;
   for (let page = 0; page < 30; page++) {
@@ -96,7 +102,7 @@ export async function findSabyStaffBinding(name: string, restaurants: string[]) 
       const restaurant = employee['Подразделение']?.['Название'];
       const id = employee['Идентификатор'];
       if (typeof id === 'string' && id && normalize(sabyFullName(employee)) === normalize(name) &&
-          typeof restaurant === 'string' && restaurants.some(point => normalize(point) === normalize(restaurant))) matches.add(id);
+          typeof restaurant === 'string' && assignedVenues.has(staffVenueKey(restaurant))) matches.add(id);
     }
     const more = result['Навигация']?.['ЕстьЕще'];
     if (more === 'Нет' || (more !== 'Да' && employees.length < pageSize)) {
@@ -109,7 +115,7 @@ export async function findSabyStaffBinding(name: string, restaurants: string[]) 
       const position = employee?.['Должность']?.['Название'];
       const restaurant = employee?.['Подразделение']?.['Название'];
       if (records.length !== 1 || typeof position !== 'string' || !normalize(position) ||
-          typeof restaurant !== 'string' || !restaurants.some(point => normalize(point) === normalize(restaurant)) ||
+          typeof restaurant !== 'string' || !assignedVenues.has(staffVenueKey(restaurant)) ||
           !staffMatches(employee,name,[position])) throw new Error('СБИС не подтвердил должность или активность карточки.');
       return {employeeId, position};
     }
