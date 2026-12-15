@@ -11,6 +11,20 @@ async function signOutSaby(){const token=getSabySession()?.token;sessionStorage.
 const SABY_CALL_CENTRE='Коминтерна 166 CALL CENTRE';
 const sabyVenueList=document.getElementById('sabyVenueChecklist');
 const sabyGrantForm=document.getElementById('sabyGrantForm');
+const sabyAccessUser=document.getElementById('sabyAccessUser');
+let sabyGrantsBySubject=new Map();
+const sabyRoleOverrides=new Map();
+
+function savedSabyGrants(subject=sabyAccessUser.value){
+  return sabyGrantsBySubject.get(subject) ?? new Map();
+}
+
+function resetSabyGrantSelection(){
+  sabyRoleOverrides.clear();
+  const saved=savedSabyGrants();
+  for(const input of sabyVenueInputs())input.checked=saved.has(input.value);
+  updateSabyGrantSelection();
+}
 
 function sabyVenueInputs(){return [...sabyVenueList.querySelectorAll('input')];}
 function sabyRoleInputs(){return [...sabyGrantForm.querySelectorAll('[name=sabyRole]')];}
@@ -20,26 +34,29 @@ function sabyRoleApplies(role,restaurant){
 function updateSabyGrantSelection(){
   const venues=sabyVenueInputs().filter(input=>input.checked);
   document.getElementById('sabyVenueCount').textContent=`Выбрано: ${venues.length} из ${sabyVenueInputs().length}`;
+  const saved=savedSabyGrants();
   for(const input of sabyRoleInputs()){
-    input.disabled=!venues.some(venue=>sabyRoleApplies(input.value,venue.value));
-    if(input.disabled)input.checked=false;
+    const role=input.value;
+    const applicable=venues.filter(venue=>sabyRoleApplies(role,venue.value));
+    const granted=applicable.filter(venue=>saved.get(venue.value)?.includes(role)).length;
+    input.disabled=!applicable.length;
+    input.checked=!input.disabled&&(sabyRoleOverrides.get(role) ?? granted===applicable.length);
+    input.indeterminate=!sabyRoleOverrides.has(role)&&granted>0&&granted<applicable.length;
   }
 }
 function renderSabyVenues(){
-  const selected=new Set(sabyVenueInputs().filter(input=>input.checked).map(input=>input.value));
   const choices=accessVenues.map(restaurant=>{
     const label=document.createElement('label');
     label.className='restaurantChoice';
     const check=document.createElement('input');
     check.type='checkbox';
     check.value=restaurant;
-    check.checked=selected.has(restaurant);
     check.onchange=updateSabyGrantSelection;
     label.append(check,document.createTextNode(restaurant));
     return label;
   });
   sabyVenueList.replaceChildren(...choices);
-  updateSabyGrantSelection();
+  resetSabyGrantSelection();
 }
 
 let sabyUsersBySubject = new Map();
@@ -91,7 +108,12 @@ async function reloadSabyUsers(){
     const data=await sabyAuthRequest('admin',null,true);const users=document.getElementById('sabyUserList'),select=document.getElementById('sabyAccessUser');const previousUser=select.value;users.replaceChildren();select.replaceChildren();
     document.getElementById('sabyClientId').value=data.config[0]?.client_id||'';
     sabyUsersBySubject = new Map(data.users.map(user=>[user.subject,user]));
-    const subjectsWithGrants = new Set(data.grants.map(grant=>grant.subject));
+    sabyGrantsBySubject=new Map();
+    for(const {subject,restaurant,roles} of data.grants){
+      if(!roles.length)continue;
+      if(!sabyGrantsBySubject.has(subject))sabyGrantsBySubject.set(subject,new Map());
+      sabyGrantsBySubject.get(subject).set(restaurant,roles);
+    }
     const accounts = new Map();
     for (const user of data.users) {
       const account = document.createElement('div');
@@ -107,7 +129,7 @@ async function reloadSabyUsers(){
         const enabled = !user.enabled;
         try {
           await sabyAuthRequest('admin', {operation:'enable', subject:user.subject, enabled}, true);
-          await completeSabyAdminChange({...user,enabled}, subjectsWithGrants.has(user.subject), status, enabled?'Вход разрешён.':'Вход заблокирован.');
+          await completeSabyAdminChange({...user,enabled}, savedSabyGrants(user.subject).size>0, status, enabled?'Вход разрешён.':'Вход заблокирован.');
         } catch (error) { status.textContent = error.message; }
         finally { button.disabled = false; }
       };
@@ -156,22 +178,39 @@ document.getElementById('sabyNoVenues').onclick=()=>{
   for(const input of sabyVenueInputs())input.checked=false;
   updateSabyGrantSelection();
 };
+sabyAccessUser.onchange=()=>{
+  resetSabyGrantSelection();
+  document.getElementById('sabyAdminStatus').textContent='';
+};
+for(const input of sabyRoleInputs()){
+  input.onchange=()=>sabyRoleOverrides.set(input.value,input.checked);
+}
 sabyGrantForm.onsubmit=async(event)=>{
   event.preventDefault();
   const status=document.getElementById('sabyAdminStatus');
   const button=sabyGrantForm.querySelector('[type=submit]');
-  const subject=document.getElementById('sabyAccessUser').value;
+  const subject=sabyAccessUser.value;
+  const saved=savedSabyGrants(subject);
   const venues=sabyVenueInputs().filter(input=>input.checked);
-  const roles=sabyRoleInputs().filter(input=>input.checked&&!input.disabled).map(input=>input.value);
-  if(!subject||!venues.length||!roles.length){status.textContent='Выберите пользователя, предприятия и разделы.';return;}
-  const grants=venues.map(({value:restaurant})=>({restaurant,roles:roles.filter(role=>sabyRoleApplies(role,restaurant))})).filter(grant=>grant.roles.length);
-  if(!grants.length){status.textContent='На выбранных предприятиях нет этих разделов.';return;}
+  const roles=sabyRoleInputs().map(input=>input.value);
+  const selections=venues.map(({value:restaurant})=>({
+    restaurant,
+    roles:roles.filter(role=>sabyRoleApplies(role,restaurant)&&
+      (sabyRoleOverrides.get(role) ?? saved.get(restaurant)?.includes(role)))
+  }));
+  if(selections.some(grant=>saved.has(grant.restaurant)&&!grant.roles.length)){
+    status.textContent='Чтобы убрать все разделы у предприятия, используйте «Отозвать доступ к точке».';
+    return;
+  }
+  const grants=selections.filter(grant=>grant.roles.length);
+  if(!subject||!grants.length){status.textContent='Выберите пользователя, предприятия и разделы.';return;}
   button.disabled=true;
+  sabyAccessUser.disabled=true;
   try{
     await sabyAuthRequest('admin',{operation:'grantBatch',subject,grants},true);
     await completeSabyAdminChange(sabyUsersBySubject.get(subject), true, status, `Права сохранены. Предприятий: ${grants.length}.`);
   }catch(error){status.textContent=error.message;}
-  finally{button.disabled=false;}
+  finally{button.disabled=false;sabyAccessUser.disabled=false;}
 };
 async function updateSabyLoginStatus(){try{const status=await sabyAuthRequest('status');document.getElementById('sabyLoginBtn').disabled=!status.configured;document.getElementById('sabySetupHint').hidden=status.configured||!!getSabySession()||!!revenueDbSession;document.getElementById('sabyLoginBtn').title=status.configured?'Войти на странице Saby':'Администратору нужно настроить интерактивное приложение в разделе «Вход Saby»';}catch{document.getElementById('sabyLoginBtn').disabled=true;}}
 (async()=>{if(!supabaseClient)return;await updateSabyLoginStatus();const session=await supabaseClient.auth.getSession();document.getElementById('sabySettings').hidden=session.data.session?.user?.email?.toLowerCase()!=='soltnar@gmail.com';updateRevenueDbButtons();const saby=getSabySession();if(saby)setSabyApiStatus(`Saby: ${saby.name}. ${saby.enabled?'Выберите период отчёта.':'Заявка создана. Администратор должен разрешить вход и назначить предприятия.'}`);})();
