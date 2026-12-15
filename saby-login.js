@@ -76,11 +76,14 @@ async function completeSabyAdminChange(user, hasAssignment, status, message) {
   status.textContent = result;
 }
 
-function sabyBindingControl(user, status) {
+function sabyBindingControl(user) {
+  const control = document.createElement('div');
+  const feedback = document.createElement('div');
+  feedback.className = 'hint';
+  feedback.setAttribute('role','status');
   if (user.staff_employee_id) {
-    const label = document.createElement('span');
-    label.textContent = 'Кадровая карточка привязана';
-    return label;
+    control.textContent = 'Кадровая карточка привязана';
+    return control;
   }
   const button = document.createElement('button');
   button.type = 'button';
@@ -88,18 +91,26 @@ function sabyBindingControl(user, status) {
   button.textContent = 'Проверить карточку СБИС';
   button.disabled = !user.enabled;
   button.onclick = async () => {
+    if (!savedSabyGrants(user.subject).size) {
+      feedback.textContent = 'Сначала назначьте сотруднику предприятие.';
+      return;
+    }
     button.disabled = true;
-    status.textContent = 'Проверяем кадровый справочник СБИС…';
+    button.textContent = 'Проверяем карточку…';
+    feedback.textContent = 'Ищем сотрудника в кадровом справочнике СБИС.';
     try {
       await sabyAuthRequest('admin', {operation:'bindStaff', subject:user.subject}, true);
+      feedback.textContent = 'Кадровая карточка привязана';
+      button.remove();
       await reloadSabyUsers();
-      status.textContent = 'Карточка привязана. Сотрудник может заново войти через СБИС.';
     } catch (error) {
-      status.textContent = error.message;
+      feedback.textContent = error.message;
+      button.textContent = 'Проверить карточку СБИС';
       button.disabled = false;
     }
   };
-  return button;
+  control.append(button,feedback);
+  return control;
 }
 
 async function reloadSabyUsers(){
@@ -134,7 +145,7 @@ async function reloadSabyUsers(){
         finally { button.disabled = false; }
       };
       header.append(identity, button);
-      if (user.subject.startsWith('presto:')) header.append(sabyBindingControl(user,status));
+      if (user.subject.startsWith('presto:')) header.append(sabyBindingControl(user));
       account.append(header);
       users.append(account);
       accounts.set(user.subject,account);
