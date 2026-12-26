@@ -232,6 +232,28 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')for(const id
 // Replace legacy text-symbol icons with the same supplied icon family throughout.
 const navIcons={overview:'bar-chart-2',enterprises:'map-pin',quality:'check-square',staffing:'calendar',settings:'settings',users:'users'};
 for(const [view,icon] of Object.entries(navIcons)){const span=document.querySelector(`.sidebarNav [data-view="${view}"]>span`);if(span){span.replaceChildren();const i=document.createElement('i');i.dataset.feather=icon;span.append(i);}}
-document.querySelector('.brandMark').innerHTML='<img src="personnel-icon-192.png" alt="">';
+const brandIcon = document.createElement('img');
+brandIcon.alt = '';
+document.querySelector('.brandMark').replaceChildren(brandIcon);
+
+const holidayIconStarts = Date.parse('2026-12-26T00:00:00+03:00');
+const holidayIconEnds = Date.parse('2027-01-16T00:00:00+03:00');
+let holidayIconTimer;
+function updateBrandIcon() {
+  const now = Date.now();
+  const festive = now >= holidayIconStarts && now < holidayIconEnds;
+  brandIcon.src = festive ? 'personnel-icon-new-year.svg' : 'personnel-icon-192.png';
+
+  clearTimeout(holidayIconTimer);
+  const nextChange = now < holidayIconStarts ? holidayIconStarts : holidayIconEnds;
+  if (now < nextChange) {
+    holidayIconTimer = setTimeout(updateBrandIcon, Math.min(nextChange - now, 86400000));
+  }
+}
+updateBrandIcon();
+window.addEventListener('pageshow', updateBrandIcon);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateBrandIcon();
+});
 document.getElementById('menuToggle').innerHTML='<i data-feather="menu" aria-hidden="true"></i>';
 syncCompactToolbar();renderRoleReport(lastResultRows||[]);
